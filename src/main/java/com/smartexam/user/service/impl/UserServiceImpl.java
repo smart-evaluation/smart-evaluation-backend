@@ -1,20 +1,23 @@
 package com.smartexam.user.service.impl;
 
+import com.smartexam.admin.dto.StudentActivityResponse;
 import com.smartexam.auth.service.RefreshTokenService;
-import com.smartexam.user.dto.ChangePasswordRequest;
-import com.smartexam.user.dto.DeactivateAccountRequest;
-import com.smartexam.user.dto.UpdateUserProfileRequest;
-import com.smartexam.user.dto.UserProfileResponse;
+import com.smartexam.examattempt.entity.EvaluationStatus;
+import com.smartexam.examattempt.repository.ExamAttemptRepository;
+import com.smartexam.user.dto.*;
 import com.smartexam.user.entity.User;
 import com.smartexam.user.repository.RefreshTokenRepository;
 import com.smartexam.user.repository.UserRepository;
 import com.smartexam.user.service.UserService;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.stream.Collectors;
+import java.math.BigDecimal;
 
 @Service
 public class UserServiceImpl implements UserService {
@@ -23,13 +26,16 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
+    private final ExamAttemptRepository examAttemptRepository;
+
     public UserServiceImpl(RefreshTokenRepository refreshTokenRepository, UserRepository userRepository,
-            PasswordEncoder passwordEncoder, RefreshTokenService refreshTokenService) {
+            PasswordEncoder passwordEncoder, RefreshTokenService refreshTokenService, ExamAttemptRepository examAttemptRepository) {
         this.refreshTokenRepository = refreshTokenRepository;
 
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokenService = refreshTokenService;
+        this.examAttemptRepository = examAttemptRepository;
     }
     @Override
     @Transactional(readOnly = true)
@@ -158,5 +164,159 @@ public class UserServiceImpl implements UserService {
         // Revoke all refresh tokens
         refreshTokenService.revokeAllForUser(user.getId());
     }
+    @Override
+    @Transactional(readOnly = true)
+    public Page<StudentListResponse> getAllStudents(Pageable pageable) {
 
+        return userRepository
+                .findStudentsByRole("ROLE_STUDENT", pageable)
+                .map(user -> new StudentListResponse(
+                        user.getId(),
+                        user.getFullName(),
+                        user.getEmail(),
+                        user.getMobile(),
+                        user.getEnabled(),
+                        user.getCreatedAt()
+                ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<StudentListResponse> searchStudents(
+            String search,
+            Boolean enabled,
+            Pageable pageable) {
+
+        String searchValue = (search == null || search.isBlank())
+                ? null
+                : search.trim();
+
+        return userRepository.searchStudents(
+                "ROLE_STUDENT",
+                searchValue,
+                enabled,
+                pageable
+        ).map(user -> new StudentListResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getMobile(),
+                user.getEnabled(),
+                user.getCreatedAt()
+        ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StudentDetailsResponse getStudentById(Long studentId) {
+
+        User user = userRepository.findById(studentId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Student not found"));
+
+        boolean isStudent = user.getRoles().stream()
+                .anyMatch(role ->
+                        "ROLE_STUDENT".equals(role.getName()));
+
+        if (!isStudent) {
+            throw new IllegalArgumentException(
+                    "The requested user is not a student");
+        }
+
+        return new StudentDetailsResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getMobile(),
+                user.getRoles().stream()
+                        .map(role -> role.getName())
+                        .collect(java.util.stream.Collectors.toSet()),
+                user.getEnabled(),
+                user.getCreatedAt()
+        );
+    }
+
+    @Override
+    @Transactional
+    public void activateStudent(Long studentId) {
+
+        User user = userRepository.findById(studentId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Student not found"));
+
+        validateStudent(user);
+
+        user.setEnabled(true);
+        user.setAccountNonLocked(true);
+
+        userRepository.save(user);
+    }
+
+    @Override
+    @Transactional
+    public void deactivateStudent(Long studentId) {
+
+        User user = userRepository.findById(studentId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Student not found"));
+
+        validateStudent(user);
+
+        user.setEnabled(false);
+        user.setAccountNonLocked(false);
+
+        userRepository.save(user);
+
+        refreshTokenService.revokeAllForUser(user.getId());
+    }
+
+    private void validateStudent(User user) {
+
+        boolean isStudent = user.getRoles().stream()
+                .anyMatch(role ->
+                        "ROLE_STUDENT".equals(role.getName()));
+
+        if (!isStudent) {
+            throw new IllegalArgumentException(
+                    "The requested user is not a student");
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StudentActivityResponse getStudentActivity(Long studentId) {
+
+        User user = userRepository.findById(studentId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Student not found"));
+
+        validateStudent(user);
+
+        Long totalAttempts =
+                examAttemptRepository.countByStudentId(studentId);
+
+        Long completedExams =
+                examAttemptRepository
+                        .countByStudentIdAndSubmittedAtIsNotNull(studentId);
+
+        BigDecimal averageScorePercentage =
+                examAttemptRepository.findAveragePercentageByStudentId(
+                        studentId,
+                        EvaluationStatus.COMPLETED
+                );
+
+        return new StudentActivityResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getEnabled(),
+                user.getCreatedAt(),
+                user.getLastLoginAt(),
+                totalAttempts,
+                completedExams,
+                averageScorePercentage != null
+                        ? averageScorePercentage
+                        : BigDecimal.ZERO
+        );
+    }
 }

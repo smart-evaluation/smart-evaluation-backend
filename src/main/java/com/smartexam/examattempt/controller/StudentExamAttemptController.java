@@ -5,6 +5,7 @@ import com.smartexam.examattempt.dto.*;
 import com.smartexam.examattempt.service.ExamAttemptService;
 
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -123,13 +124,20 @@ public class StudentExamAttemptController {
         );
     }
 
-    @GetMapping("/exam-attempts")
-    public ResponseEntity<ApiResponse<List<StudentExamAttemptSummaryResponse>>>
-    getStudentAttempts(Authentication authentication) {
 
-        List<StudentExamAttemptSummaryResponse> response =
+    @GetMapping("/exam-attempts")
+    public ResponseEntity<ApiResponse<Page<StudentExamAttemptSummaryResponse>>>
+    getStudentAttempts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            Authentication authentication) {
+
+        Page<StudentExamAttemptSummaryResponse> response =
                 examAttemptService.getStudentAttempts(
-                        authentication.getName());
+                        authentication.getName(),
+                        page,
+                        size
+                );
 
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -138,6 +146,7 @@ public class StudentExamAttemptController {
                 )
         );
     }
+
     @GetMapping("/exam-attempts/{attemptId}/review")
     public ResponseEntity<ApiResponse<List<ExamAnswerReviewResponse>>>
     getAnswerReview(
@@ -273,6 +282,22 @@ public class StudentExamAttemptController {
         return ResponseEntity.ok(
                 ApiResponse.success(
                         "Exam submission summary retrieved successfully",
+                        response
+                )
+        );
+    }
+
+    @GetMapping("/performance")
+    public ResponseEntity<ApiResponse<StudentPerformanceResponse>>
+    getStudentPerformance(Authentication authentication) {
+
+        StudentPerformanceResponse response =
+                examAttemptService.getStudentPerformance(
+                        authentication.getName());
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Student performance retrieved successfully",
                         response
                 )
         );

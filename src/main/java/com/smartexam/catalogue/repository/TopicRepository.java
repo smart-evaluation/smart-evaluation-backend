@@ -26,4 +26,6 @@ public interface TopicRepository
     List<Topic> findBySubjectIdOrderByDisplayOrderAsc(
             Long subjectId
     );
+
+    Optional<Topic> findByIdAndActiveTrue(Long id);
 }

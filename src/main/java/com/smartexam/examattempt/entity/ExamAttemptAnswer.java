@@ -80,44 +80,4 @@ public class ExamAttemptAnswer {
     public void addSelectedOption(ExamAttemptAnswerOption option) {
         selectedOptions.add(option);
     }
-//
-//    public Long getId() {
-//        return id;
-//    }
-//
-//    public ExamAttempt getAttempt() {
-//        return attempt;
-//    }
-//
-//    public void setAttempt(ExamAttempt attempt) {
-//        this.attempt = attempt;
-//    }
-//
-//    public Question getQuestion() {
-//        return question;
-//    }
-//
-//    public void setQuestion(Question question) {
-//        this.question = question;
-//    }
-//
-//    public QuestionOption getSelectedOption() {
-//        return selectedOption;
-//    }
-//
-//    public void setSelectedOption(QuestionOption selectedOption) {
-//        this.selectedOption = selectedOption;
-//    }
-//
-//    public String getAnswerText() {
-//        return answerText;
-//    }
-//
-//    public void setAnswerText(String answerText) {
-//        this.answerText = answerText;
-//    }
-//
-//    public LocalDateTime getSavedAt() {
-//        return savedAt;
-//    }
 }

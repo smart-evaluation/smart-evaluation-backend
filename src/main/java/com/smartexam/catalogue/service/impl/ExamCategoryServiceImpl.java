@@ -1,6 +1,7 @@
 package com.smartexam.catalogue.service.impl;
 
 import com.smartexam.catalogue.dto.request.CreateExamCategoryRequest;
+import com.smartexam.catalogue.dto.request.UpdateExamCategoryRequest;
 import com.smartexam.catalogue.dto.response.ExamCategoryResponse;
 import com.smartexam.catalogue.entity.ExamCategory;
 import com.smartexam.catalogue.exception.*;
@@ -77,5 +78,53 @@ public class ExamCategoryServiceImpl implements ExamCategoryService {
                 category.getDisplayOrder(),
                 category.getCreatedAt()
         );
+    }
+
+    @Override
+    public ExamCategoryResponse updateCategory(
+            Long id,
+            UpdateExamCategoryRequest request) {
+
+        ExamCategory category = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam category not found: " + id));
+
+        String code = request.code().trim().toUpperCase();
+
+        if (repository.existsByCodeAndIdNot(code, id)) {
+            throw new DuplicateResourceException(
+                    "Exam category code already exists: " + code);
+        }
+
+        category.setName(request.name().trim());
+        category.setCode(code);
+        category.setDescription(request.description());
+        category.setDisplayOrder(request.displayOrder());
+
+        return map(repository.save(category));
+    }
+
+    @Override
+    public void activateCategory(Long id) {
+
+        ExamCategory category = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam category not found: " + id));
+
+        category.setActive(true);
+
+        repository.save(category);
+    }
+
+    @Override
+    public void deactivateCategory(Long id) {
+
+        ExamCategory category = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam category not found: " + id));
+
+        category.setActive(false);
+
+        repository.save(category);
     }
 }

@@ -1,12 +1,15 @@
 package com.smartexam.catalogue.service.impl;
 
 import com.smartexam.catalogue.dto.request.CreateExamRequest;
+import com.smartexam.catalogue.dto.request.UpdateExamRequest;
 import com.smartexam.catalogue.dto.response.ExamResponse;
 import com.smartexam.catalogue.entity.Exam;
 import com.smartexam.catalogue.exception.*;
 import com.smartexam.catalogue.repository.*;
 import com.smartexam.catalogue.service.ExamService;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,4 +98,97 @@ public class ExamServiceImpl implements ExamService {
                 exam.getCreatedAt()
         );
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ExamResponse> getAdminExams(
+            String search,
+            Long categoryId,
+            Boolean active,
+            Pageable pageable) {
+
+        String searchText = (search == null || search.isBlank())
+                ? null
+                : search.trim();
+
+        if (categoryId != null &&
+                !categoryRepository.existsById(categoryId)) {
+            throw new ResourceNotFoundException(
+                    "Exam category not found: " + categoryId
+            );
+        }
+
+        return examRepository.searchAdminExams(
+                searchText,
+                categoryId,
+                active,
+                pageable
+        ).map(this::map);
+    }
+
+
+    @Override
+    public ExamResponse updateExam(Long id, UpdateExamRequest request) {
+
+        Exam exam = examRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam not found: " + id
+                ));
+
+        var category = categoryRepository.findById(request.categoryId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam category not found: " + request.categoryId()
+                ));
+
+        if (!Boolean.TRUE.equals(category.getActive())) {
+            throw new IllegalArgumentException(
+                    "Cannot assign exam to an inactive category"
+            );
+        }
+
+        String code = request.code().trim().toUpperCase();
+
+        if (examRepository.existsByCodeAndIdNot(code, id)) {
+            throw new DuplicateResourceException(
+                    "Exam code already exists: " + code
+            );
+        }
+
+        exam.setCategory(category);
+        exam.setName(request.name().trim());
+        exam.setCode(code);
+        exam.setDescription(request.description());
+        exam.setDisplayOrder(
+                request.displayOrder() == null
+                        ? 0
+                        : request.displayOrder()
+        );
+
+        return map(examRepository.save(exam));
+    }
+
+    @Override
+    public void activateExam(Long id) {
+
+        Exam exam = examRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam not found: " + id
+                ));
+
+        exam.setActive(true);
+        examRepository.save(exam);
+    }
+
+    @Override
+    public void deactivateExam(Long id) {
+
+        Exam exam = examRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Exam not found: " + id
+                ));
+
+        exam.setActive(false);
+        examRepository.save(exam);
+    }
+
 }

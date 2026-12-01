@@ -3,9 +3,13 @@ package com.smartexam.question.controller;
 import com.smartexam.common.response.ApiResponse;
 import com.smartexam.question.dto.request.CreateQuestionRequest;
 import com.smartexam.question.dto.request.UpdateQuestionRequest;
+import com.smartexam.question.dto.response.QuestionExcelImportResponse;
+import com.smartexam.question.dto.response.QuestionExcelPreviewResponse;
 import com.smartexam.question.dto.response.QuestionResponse;
 import com.smartexam.question.enums.QuestionDifficulty;
 import com.smartexam.question.enums.QuestionType;
+import com.smartexam.question.service.QuestionExcelBulkUploadService;
+import com.smartexam.question.service.QuestionExcelParserService;
 import com.smartexam.question.service.QuestionService;
 
 import jakarta.validation.Valid;
@@ -16,10 +20,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -30,6 +36,8 @@ import java.util.List;
 public class AdminQuestionController {
 
     private final QuestionService questionService;
+    private final QuestionExcelParserService questionExcelParserService;
+    private final QuestionExcelBulkUploadService questionExcelBulkUploadService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<QuestionResponse>> createQuestion(
@@ -154,4 +162,49 @@ public class AdminQuestionController {
                 )
         );
     }
+
+
+    @PostMapping(
+            value = "/excel/preview",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<ApiResponse<QuestionExcelPreviewResponse>> previewExcel(
+            @RequestParam("topicId") Long topicId,
+            @RequestParam("file") MultipartFile file) {
+
+        QuestionExcelPreviewResponse response =
+                questionExcelParserService.preview(topicId, file).preview();
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Excel file validated successfully",
+                        response
+                )
+        );
+    }
+
+    @PostMapping(
+            value = "/excel/import",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<ApiResponse<QuestionExcelImportResponse>> importExcel(
+            @RequestParam("topicId") Long topicId,
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication) {
+        System.out.println("Excel import endpoint called");
+        QuestionExcelImportResponse response =
+                questionExcelBulkUploadService.importQuestions(
+                        topicId,
+                        file,
+                        authentication.getName()
+                );
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Excel question import completed",
+                        response
+                )
+        );
+    }
+
 }

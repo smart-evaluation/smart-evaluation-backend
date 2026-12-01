@@ -19,6 +19,13 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.config.Customizer;
+
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.List;
 
 @Configuration
 @EnableMethodSecurity
@@ -48,6 +55,30 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
+    // CORS configuration for Angular frontend
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+
+        CorsConfiguration configuration = new CorsConfiguration();
+
+        configuration.setAllowedOrigins(
+                List.of("http://localhost:4200")
+        );
+        configuration.setAllowedMethods(
+                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        );
+        configuration.setAllowedHeaders(
+                List.of("Authorization", "Content-Type", "Accept")
+        );
+        configuration.setAllowCredentials(false);
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+
+        source.registerCorsConfiguration("/**", configuration);
+
+        return source;
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -55,6 +86,8 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
+                .cors(Customizer.withDefaults())
+
                 .csrf(AbstractHttpConfigurer::disable)
 
                 .sessionManagement(session ->
@@ -70,6 +103,7 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        // Public APIs
                         .requestMatchers(
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
@@ -77,17 +111,22 @@ public class SecurityConfig {
                                 "/actuator/health"
                         ).permitAll()
 
+                        // Super Admin APIs
                         .requestMatchers("/api/v1/super-admin/**")
                         .hasRole("SUPER_ADMIN")
 
+                        // Admin APIs
                         .requestMatchers("/api/v1/admin/**")
                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
 
+                        // Student APIs
                         .requestMatchers("/api/v1/student/**")
                         .hasRole("STUDENT")
 
-                       .requestMatchers("/api/v1/questions/**").authenticated()
+                        .requestMatchers("/api/v1/questions/**")
+                        .authenticated()
 
+                        // Authenticated APIs
                         .requestMatchers(
                                 "/api/v1/auth/logout",
                                 "/api/v1/users/me"
@@ -95,10 +134,12 @@ public class SecurityConfig {
 
                         .anyRequest().authenticated()
                 )
+
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
                 );
+
         return http.build();
     }
 }

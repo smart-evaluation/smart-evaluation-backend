@@ -361,7 +361,10 @@ public class ExamPaperServiceImpl implements ExamPaperService {
                         paper.getPassingMarks(),
                         paper.getStartTime(),
                         paper.getEndTime(),
-                        paper.getStatus().name()
+                        paper.getStatus().name(),
+                        paper.getQuestions() == null
+                                ? 0
+                                : paper.getQuestions().size()
                 ))
                 .toList();
     }

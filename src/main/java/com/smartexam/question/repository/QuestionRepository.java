@@ -33,6 +33,9 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             String questionText
     );
 
+    // Includes inactive questions so an old question cannot be re-imported.
+    List<Question> findByTopicId(Long topicId);
+
     Page<Question> findByActiveTrue(Pageable pageable);
 
     Page<Question> findBySubjectIdAndActiveTrue(
@@ -57,5 +60,10 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             QuestionDifficulty difficulty,
             QuestionType questionType,
             Pageable pageable
+    );
+
+    List<Question> findByExamLevelIdAndSubjectIdAndActiveTrue(
+            Long examLevelId,
+            Long subjectId
     );
 }

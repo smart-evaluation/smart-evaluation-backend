@@ -13,7 +13,8 @@ public record StudentExamPaperResponse(
         BigDecimal passingMarks,
         LocalDateTime startTime,
         LocalDateTime endTime,
-        String status
+        String status,
+        Integer totalQuestions
 
 ) {
 }

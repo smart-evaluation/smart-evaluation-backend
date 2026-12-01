@@ -12,6 +12,9 @@ import com.smartexam.exampaper.entity.ExamPaperQuestion;
 import com.smartexam.exampaper.enums.ExamPaperStatus;
 import com.smartexam.exampaper.repository.ExamPaperQuestionRepository;
 import com.smartexam.exampaper.repository.ExamPaperRepository;
+import com.smartexam.notification.dto.NotificationRequest;
+import com.smartexam.notification.enums.NotificationType;
+import com.smartexam.notification.service.NotificationService;
 import com.smartexam.question.entity.Question;
 import com.smartexam.question.entity.QuestionOption;
 import com.smartexam.question.enums.QuestionType;
@@ -20,10 +23,16 @@ import com.smartexam.question.repository.QuestionRepository;
 import com.smartexam.user.entity.User;
 import com.smartexam.user.repository.UserRepository;
 
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -31,6 +40,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class ExamAttemptServiceImpl implements ExamAttemptService {
 
     private final ExamAttemptRepository attemptRepository;
@@ -40,20 +50,23 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     private final ExamAttemptAnswerRepository answerRepository;
     private final QuestionOptionRepository optionRepository;
     private final ExamPaperQuestionRepository examPaperQuestionRepository;
+    private final EntityManager entityManager;
+    private final NotificationService notificationService;
 
-    public ExamAttemptServiceImpl(
-            ExamAttemptRepository attemptRepository,
-            ExamPaperRepository examPaperRepository,
-            UserRepository userRepository, QuestionRepository questionRepository, ExamAttemptAnswerRepository answerRepository, QuestionOptionRepository optionRepository, ExamPaperQuestionRepository examPaperQuestionRepository) {
-
-        this.attemptRepository = attemptRepository;
-        this.examPaperRepository = examPaperRepository;
-        this.userRepository = userRepository;
-        this.questionRepository = questionRepository;
-        this.answerRepository = answerRepository;
-        this.optionRepository = optionRepository;
-        this.examPaperQuestionRepository = examPaperQuestionRepository;
-    }
+//    public ExamAttemptServiceImpl(
+//            ExamAttemptRepository attemptRepository,
+//            ExamPaperRepository examPaperRepository,
+//            UserRepository userRepository, QuestionRepository questionRepository, ExamAttemptAnswerRepository answerRepository, QuestionOptionRepository optionRepository, ExamPaperQuestionRepository examPaperQuestionRepository, EntityManager entityManager) {
+//
+//        this.attemptRepository = attemptRepository;
+//        this.examPaperRepository = examPaperRepository;
+//        this.userRepository = userRepository;
+//        this.questionRepository = questionRepository;
+//        this.answerRepository = answerRepository;
+//        this.optionRepository = optionRepository;
+//        this.examPaperQuestionRepository = examPaperQuestionRepository;
+//        this.entityManager = entityManager;
+//    }
 
     @Override
     @Transactional
@@ -277,45 +290,40 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 questions
         );
     }
-
-
-    @Override
+    /*@Override
     @Transactional
     public SaveAnswerResponse saveAnswer(
             Long attemptId,
             String studentEmail,
             SaveAnswerRequest request) {
 
-        // 1. Find logged-in student
+        // 1. Validate request
+        if (request == null || request.questionId() == null) {
+            throw new ExamAttemptException("Question ID is required");
+        }
+
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() ->
                         new ExamAttemptException("Student not found"));
 
-        // 2. Find attempt belonging to this student
+        // 2. Lock the parent attempt to serialize answer writes
         ExamAttempt attempt = attemptRepository
-                .findByIdAndStudentId(attemptId, student.getId())
+                .findByIdAndStudentIdForUpdate(attemptId, student.getId())
                 .orElseThrow(() ->
                         new ExamAttemptException("Exam attempt not found"));
 
-        LocalDateTime now = LocalDateTime.now();
-
-        // 3. Validate attempt status
+        // 3. Validate attempt
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new ExamAttemptException(
-                    "This exam attempt is no longer active.");
+                    "This exam attempt is no longer active");
         }
 
-        // 4. Validate exam expiry
-        if (!now.isBefore(attempt.getExpiresAt())) {
-            throw new ExamAttemptException(
-                    "Examination time has expired");
+        if (attempt.getExpiresAt() == null
+                || !attempt.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new ExamAttemptException("Examination time has expired");
         }
-        if (!attempt.getExpiresAt().isAfter(LocalDateTime.now())) {
-            throw new IllegalStateException(
-                    "Exam time has expired. Your exam will be submitted automatically."
-            );
-        }
-        // 5. Validate question belongs to this exam
+
+        // 4. Verify question belongs to this exam
         ExamPaperQuestion paperQuestion =
                 attempt.getExamPaper().getQuestions().stream()
                         .filter(item -> item.getQuestion().getId()
@@ -326,24 +334,24 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                                         "Question does not belong to this exam"));
 
         Question question = paperQuestion.getQuestion();
+        QuestionType questionType = question.getQuestionType();
 
-        // 6. Validate selected option IDs
-        List<Long> selectedIds =
-                request.selectedOptionIds() == null
-                        ? List.of()
-                        : request.selectedOptionIds();
+        // 5. Normalize selected options
+        List<Long> selectedIds = request.selectedOptionIds() == null
+                ? List.of()
+                : new ArrayList<>(request.selectedOptionIds());
 
         if (selectedIds.stream().anyMatch(Objects::isNull)) {
             throw new ExamAttemptException(
                     "Selected option IDs cannot contain null");
         }
 
-        if (selectedIds.size() != selectedIds.stream().distinct().count()) {
+        if (selectedIds.size()
+                != selectedIds.stream().distinct().count()) {
             throw new ExamAttemptException(
                     "Duplicate selected options are not allowed");
         }
 
-        // 7. Validate answer text and selected options
         String answerText = request.answerText();
 
         if (answerText != null && answerText.length() > 10000) {
@@ -351,12 +359,283 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     "Answer text exceeds the maximum length");
         }
 
-        if (answerText != null && !selectedIds.isEmpty()) {
+        if (answerText != null && !answerText.isBlank()
+                && !selectedIds.isEmpty()) {
             throw new ExamAttemptException(
                     "Submit either selected options or answer text, not both");
         }
 
-        com.smartexam.question.enums.QuestionType questionType = question.getQuestionType();
+        // 6. Validate answer type
+        if (questionType == QuestionType.NUMERICAL
+                || questionType == QuestionType.DESCRIPTIVE) {
+
+            if (!selectedIds.isEmpty()) {
+                throw new ExamAttemptException(
+                        "This question requires a text answer");
+            }
+
+        } else {
+            if (answerText != null && !answerText.isBlank()) {
+                throw new ExamAttemptException(
+                        "This question requires option selection");
+            }
+        }
+
+        // 7. Load and validate selected options
+        List<QuestionOption> options =
+                selectedIds.isEmpty()
+                        ? List.of()
+                        : optionRepository.findAllById(selectedIds);
+
+        if (options.size() != selectedIds.size()) {
+            throw new ExamAttemptException(
+                    "One or more selected options are invalid");
+        }
+
+        boolean invalidOption = options.stream()
+                .anyMatch(option ->
+                        option.getQuestion() == null
+                                || !option.getQuestion().getId()
+                                .equals(question.getId()));
+
+        if (invalidOption) {
+            throw new ExamAttemptException(
+                    "Selected option does not belong to this question");
+        }
+
+        // 8. Validate single-choice questions
+        if ((questionType == QuestionType.SINGLE_CHOICE
+                || questionType == QuestionType.TRUE_FALSE)
+                && selectedIds.size() > 1) {
+
+            throw new ExamAttemptException(
+                    "Only one option can be selected");
+        }
+
+        // 9. Find existing answer or create a new one
+        ExamAttemptAnswer answer = answerRepository
+                .findByAttemptIdAndQuestionId(
+                        attemptId,
+                        question.getId())
+                .orElseGet(() -> {
+                    ExamAttemptAnswer newAnswer =
+                            new ExamAttemptAnswer();
+
+                    newAnswer.setAttempt(attempt);
+                    newAnswer.setQuestion(question);
+
+                    return newAnswer;
+                });
+
+        // 10. Update answer text
+        answer.setAnswerText(
+                answerText == null || answerText.isBlank()
+                        ? null
+                        : answerText.trim());
+
+        // 11. Replace selected options safely
+        answer.clearSelectedOptions();
+        // Flush the deletions before inserting replacement options
+        entityManager.flush();
+
+        for (QuestionOption option : options) {
+            answer.addSelectedOption(
+                    new ExamAttemptAnswerOption(answer, option));
+        }
+
+        // 12. Save and flush within the transaction
+        ExamAttemptAnswer savedAnswer =
+                answerRepository.saveAndFlush(answer);
+
+        return new SaveAnswerResponse(
+                attemptId,
+                question.getId(),
+                "Answer saved successfully",
+                savedAnswer.getSavedAt());
+    }*/
+
+    @Override
+    @Transactional
+    public SaveAnswerResponse saveAnswer(
+            Long attemptId,
+            String studentEmail,
+            SaveAnswerRequest request) {
+
+        // 1. Validate request
+        if (request == null || request.questionId() == null) {
+            throw new ExamAttemptException("Question ID is required");
+        }
+
+        User student = userRepository.findByEmail(studentEmail)
+                .orElseThrow(() ->
+                        new ExamAttemptException("Student not found"));
+
+        // 2. Lock parent attempt to serialize answer writes
+        ExamAttempt attempt = attemptRepository
+                .findByIdAndStudentIdForUpdate(attemptId, student.getId())
+                .orElseThrow(() ->
+                        new ExamAttemptException("Exam attempt not found"));
+
+        // 3. Validate attempt status
+        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
+            throw new ExamAttemptException(
+                    "This exam attempt is no longer active");
+        }
+
+        if (attempt.getExpiresAt() == null
+                || !attempt.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new ExamAttemptException(
+                    "Examination time has expired");
+        }
+
+        // 4. Verify question belongs to this exam
+        ExamPaperQuestion paperQuestion =
+                attempt.getExamPaper().getQuestions().stream()
+                        .filter(item -> item.getQuestion().getId()
+                                .equals(request.questionId()))
+                        .findFirst()
+                        .orElseThrow(() ->
+                                new ExamAttemptException(
+                                        "Question does not belong to this exam"));
+
+        Question question = paperQuestion.getQuestion();
+        QuestionType questionType = question.getQuestionType();
+
+        // 5. Normalize selected options
+        List<Long> selectedIds = request.selectedOptionIds() == null
+                ? List.of()
+                : new ArrayList<>(request.selectedOptionIds());
+
+        if (selectedIds.stream().anyMatch(Objects::isNull)) {
+            throw new ExamAttemptException(
+                    "Selected option IDs cannot contain null");
+        }
+
+        if (selectedIds.size()
+                != selectedIds.stream().distinct().count()) {
+            throw new ExamAttemptException(
+                    "Duplicate selected options are not allowed");
+        }
+
+        String answerText = request.answerText();
+
+        if (answerText != null && answerText.length() > 10000) {
+            throw new ExamAttemptException(
+                    "Answer text exceeds the maximum length");
+        }
+
+        if (answerText != null && !answerText.isBlank()
+                && !selectedIds.isEmpty()) {
+            throw new ExamAttemptException(
+                    "Submit either selected options or answer text, not both");
+        }
+
+        // 6. Validate answer type
+        if (questionType == QuestionType.NUMERICAL
+                || questionType == QuestionType.DESCRIPTIVE) {
+
+            if (!selectedIds.isEmpty()) {
+                throw new ExamAttemptException(
+                        "This question requires a text answer");
+            }
+
+        } else {
+            if (answerText != null && !answerText.isBlank()) {
+                throw new ExamAttemptException(
+                        "This question requires option selection");
+            }
+        }
+
+        // 7. Load and validate selected options
+        List<QuestionOption> options = selectedIds.isEmpty()
+                ? List.of()
+                : optionRepository.findAllById(selectedIds);
+
+        if (options.size() != selectedIds.size()) {
+            throw new ExamAttemptException(
+                    "One or more selected options are invalid");
+        }
+
+        boolean invalidOption = options.stream()
+                .anyMatch(option ->
+                        option.getQuestion() == null
+                                || !option.getQuestion().getId()
+                                .equals(question.getId()));
+
+        if (invalidOption) {
+            throw new ExamAttemptException(
+                    "Selected option does not belong to this question");
+        }
+
+        // 8. Validate single-choice questions
+        if ((questionType == QuestionType.SINGLE_CHOICE
+                || questionType == QuestionType.TRUE_FALSE)
+                && selectedIds.size() > 1) {
+
+            throw new ExamAttemptException(
+                    "Only one option can be selected");
+        }
+
+        // 9. Find existing answer or create a new one
+        Optional<ExamAttemptAnswer> existingAnswer =
+                answerRepository.findByAttemptIdAndQuestionId(
+                        attemptId,
+                        question.getId()
+                );
+
+        boolean isNewAnswer = existingAnswer.isEmpty();
+
+        ExamAttemptAnswer answer = existingAnswer.orElseGet(() -> {
+            ExamAttemptAnswer newAnswer = new ExamAttemptAnswer();
+            newAnswer.setAttempt(attempt);
+            newAnswer.setQuestion(question);
+            return newAnswer;
+        });
+
+        // 10. Update answer text
+        answer.setAnswerText(
+                answerText == null || answerText.isBlank()
+                        ? null
+                        : answerText.trim()
+        );
+
+        // Clear legacy single-option field
+        answer.setSelectedOption(null);
+
+        // 11. Remove previously selected options
+        answer.clearSelectedOptions();
+
+        // Persist new parent answer before inserting child options
+        if (isNewAnswer) {
+            entityManager.persist(answer);
+        }
+
+        // Execute orphan deletions before adding replacements
+        entityManager.flush();
+
+        // 12. Add newly selected options
+        for (QuestionOption option : options) {
+            answer.addSelectedOption(
+                    new ExamAttemptAnswerOption(answer, option)
+            );
+        }
+
+        // Flush the updated answer and selected options
+        entityManager.flush();
+
+        // 13. Return response
+        return new SaveAnswerResponse(
+                attemptId,
+                question.getId(),
+                "Answer saved successfully",
+                answer.getSavedAt()
+        );
+    }
+
+
+
+    private static QuestionType getQuestionType(Question question, List<Long> selectedIds, String answerText) {
+        QuestionType questionType = question.getQuestionType();
 
         // 8. Validate according to question type
         if (questionType == QuestionType.NUMERICAL
@@ -374,73 +653,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                         "This question requires option selection");
             }
         }
-
-        // 9. Validate selected options
-        List<QuestionOption> options =
-                optionRepository.findAllById(selectedIds);
-
-        if (options.size() != selectedIds.size()) {
-            throw new ExamAttemptException(
-                    "One or more selected options are invalid");
-        }
-
-        boolean invalidOption = options.stream()
-                .anyMatch(option ->
-                        !option.getQuestion().getId()
-                                .equals(question.getId()));
-
-        if (invalidOption) {
-            throw new ExamAttemptException(
-                    "Selected option does not belong to this question");
-        }
-
-        // 10. Single-choice and true/false validation
-        if (questionType == QuestionType.SINGLE_CHOICE
-                || questionType == QuestionType.TRUE_FALSE) {
-
-            if (selectedIds.size() > 1) {
-                throw new ExamAttemptException(
-                        "Only one option can be selected");
-            }
-        }
-
-        // 11. Find existing answer or create new answer
-        ExamAttemptAnswer answer = answerRepository
-                .findByAttemptIdAndQuestionId(
-                        attemptId,
-                        question.getId()
-                )
-                .orElseGet(() -> {
-                    ExamAttemptAnswer newAnswer =
-                            new ExamAttemptAnswer();
-
-                    newAnswer.setAttempt(attempt);
-                    newAnswer.setQuestion(question);
-
-                    return newAnswer;
-                });
-
-        // 12. Update answer
-        answer.setAnswerText(answerText);
-        answer.clearSelectedOptions();
-
-        for (QuestionOption option : options) {
-            answer.addSelectedOption(
-                    new ExamAttemptAnswerOption(answer, option)
-            );
-        }
-
-        // 13. Save answer
-        ExamAttemptAnswer saved =
-                answerRepository.save(answer);
-
-        // 14. Return response
-        return new SaveAnswerResponse(
-                attemptId,
-                question.getId(),
-                "Answer saved successfully",
-                saved.getSavedAt()
-        );
+        return questionType;
     }
 
     @Override
@@ -571,6 +784,14 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
 
         ExamAttempt savedAttempt = attemptRepository.save(attempt);
 
+        if (savedAttempt.getEvaluationStatus() == EvaluationStatus.COMPLETED) {
+            NotificationRequest notificationRequest = getRequest(savedAttempt);
+            notificationService.createNotificationForUser(
+                    student.getId(),
+                    notificationRequest
+            );
+        }
+
         return toSubmitResponse(savedAttempt);
     }
 
@@ -642,38 +863,6 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 attempt.getSubmittedAt()
         );
     }
-
-    @Transactional(readOnly = true)
-    public List<StudentExamAttemptSummaryResponse> getStudentAttempts(
-            String studentEmail) {
-
-        User student = userRepository.findByEmail(studentEmail)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Student not found"));
-
-        List<ExamAttempt> attempts =
-                attemptRepository
-                        .findByStudentIdOrderByStartedAtDesc(student.getId());
-
-        return attempts.stream()
-                .map(attempt -> {
-                    ExamPaper paper = attempt.getExamPaper();
-
-                    return new StudentExamAttemptSummaryResponse(
-                            attempt.getId(),
-                            paper.getId(),
-                            paper.getTitle(),
-                            attempt.getStatus(),
-                            attempt.getTotalMarks(),
-                            attempt.getObtainedMarks(),
-                            attempt.getPassed(),
-                            attempt.getStartedAt(),
-                            attempt.getSubmittedAt()
-                    );
-                })
-                .toList();
-    }
-
     @Transactional
     public void autoSubmitExpiredAttempt(Long attemptId) {
 
@@ -800,33 +989,79 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             attempt.setPassed(null);
         }
 
-        attemptRepository.save(attempt);
+        ExamAttempt savedAttempt = attemptRepository.save(attempt);
+
+        if (savedAttempt.getEvaluationStatus() == EvaluationStatus.COMPLETED) {
+            NotificationRequest notificationRequest = getRequest(savedAttempt);
+            notificationService.createNotificationForUser(
+                    savedAttempt.getStudent().getId(),
+                    notificationRequest
+            );
+        }
     }
 
+    private static NotificationRequest getRequest(ExamAttempt savedAttempt) {
+        NotificationRequest notificationRequest = new NotificationRequest();
 
+        notificationRequest.setTitle("Exam Result Published");
+
+        notificationRequest.setMessage(
+                "Your result for "
+                        + savedAttempt.getExamPaper().getTitle()
+                        + " is now available."
+        );
+
+        notificationRequest.setNotificationType(
+                NotificationType.RESULT_PUBLISHED
+        );
+
+        notificationRequest.setReferenceId(savedAttempt.getId());
+
+        notificationRequest.setReferenceType("EXAM_RESULT");
+        return notificationRequest;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<ExamAnswerReviewResponse> getAnswerReview(
             Long attemptId,
             String studentEmail) {
 
+        // 1. Find the logged-in student
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Student not found"));
 
+        // 2. Find the attempt belonging to this student
         ExamAttempt attempt = attemptRepository
                 .findByIdAndStudentId(attemptId, student.getId())
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Exam attempt not found"));
 
+        // 3. Review is available only after submission
+        if (attempt.getStatus() != ExamAttemptStatus.SUBMITTED
+                && attempt.getStatus() != ExamAttemptStatus.AUTO_SUBMITTED) {
+
+            throw new ExamAttemptException(
+                    "Answer review is available only after exam submission");
+        }
+
+        // 4. Fetch questions in examination order
         List<ExamPaperQuestion> paperQuestions =
                 examPaperQuestionRepository.findByExamPaperId(
                         attempt.getExamPaper().getId());
 
+        paperQuestions = paperQuestions.stream()
+                .sorted(Comparator.comparing(
+                        ExamPaperQuestion::getQuestionOrder))
+                .toList();
+
+        // 5. Fetch saved answers
         List<ExamAttemptAnswer> answers =
                 answerRepository.findByAttemptId(attemptId);
 
-        Map<Long, ExamAttemptAnswer> answerMap = answers.stream()
-                .collect(Collectors.toMap(
+        Map<Long, ExamAttemptAnswer> answerMap =
+                answers.stream().collect(Collectors.toMap(
                         answer -> answer.getQuestion().getId(),
                         Function.identity()
                 ));
@@ -837,10 +1072,13 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
 
         for (ExamPaperQuestion paperQuestion : paperQuestions) {
 
-            Long questionId = paperQuestion.getQuestion().getId();
+            Question question = paperQuestion.getQuestion();
+
+            Long questionId = question.getId();
 
             ExamAttemptAnswer answer = answerMap.get(questionId);
 
+            // 6. Determine answer status
             QuestionAttemptStatus status;
 
             if (answer == null) {
@@ -859,14 +1097,124 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                         : QuestionAttemptStatus.NOT_ANSWERED;
             }
 
+            // 7. Student-selected options
+            List<ExamAnswerReviewResponse.ExamAnswerReviewOptionResponse>
+                    selectedOptions = answer == null
+                    ? List.of()
+                    : answer.getSelectedOptions().stream()
+                    .map(selected -> selected.getOption())
+                    .sorted(Comparator.comparing(
+                            QuestionOption::getDisplayOrder))
+                    .map(option ->
+                            new ExamAnswerReviewResponse
+                                    .ExamAnswerReviewOptionResponse(
+                                    option.getId(),
+                                    option.getOptionText(),
+                                    option.getDisplayOrder()
+                            ))
+                    .toList();
+
+            // 8. Correct options
+            List<ExamAnswerReviewResponse.ExamAnswerReviewOptionResponse>
+                    correctOptions = question.getOptions().stream()
+                    .filter(option ->
+                            Boolean.TRUE.equals(option.getCorrect()))
+                    .sorted(Comparator.comparing(
+                            QuestionOption::getDisplayOrder))
+                    .map(option ->
+                            new ExamAnswerReviewResponse
+                                    .ExamAnswerReviewOptionResponse(
+                                    option.getId(),
+                                    option.getOptionText(),
+                                    option.getDisplayOrder()
+                            ))
+                    .toList();
+
+            String answerText = answer == null
+                    ? null
+                    : answer.getAnswerText();
+
+            BigDecimal marks = paperQuestion.getMarks();
+
+            Boolean correct = null;
+            BigDecimal obtainedMarks = null;
+
+            // 9. Evaluate objective questions
+            QuestionType questionType = question.getQuestionType();
+
+            boolean manualEvaluationRequired =
+                    questionType == QuestionType.NUMERICAL
+                            || questionType == QuestionType.DESCRIPTIVE;
+
+            if (manualEvaluationRequired) {
+
+                // Manual evaluation is not yet completed.
+                if (attempt.getEvaluationStatus()
+                        != EvaluationStatus.COMPLETED) {
+
+                    correct = null;
+                    obtainedMarks = null;
+
+                } else {
+                    // Do not infer manual evaluation results
+                    // from the student's text answer.
+                    correct = null;
+                    obtainedMarks = null;
+                }
+
+            } else {
+
+                Set<Long> selectedOptionIds =
+                        selectedOptions.stream()
+                                .map(ExamAnswerReviewResponse
+                                        .ExamAnswerReviewOptionResponse::optionId)
+                                .collect(Collectors.toSet());
+
+                Set<Long> correctOptionIds =
+                        correctOptions.stream()
+                                .map(ExamAnswerReviewResponse
+                                        .ExamAnswerReviewOptionResponse::optionId)
+                                .collect(Collectors.toSet());
+
+                correct = !selectedOptionIds.isEmpty()
+                        && selectedOptionIds.equals(correctOptionIds);
+
+                if (Boolean.TRUE.equals(correct)) {
+
+                    obtainedMarks = marks;
+
+                }else if (Boolean.TRUE.equals(
+                        attempt.getExamPaper().getNegativeMarkingEnabled())) {
+
+                    obtainedMarks = question.getNegativeMarks() != null
+                            ? question.getNegativeMarks().negate()
+                            : BigDecimal.ZERO;
+
+                } else {
+                    obtainedMarks = BigDecimal.ZERO;
+                }
+            }
+
+            // 10. Add review response
             response.add(new ExamAnswerReviewResponse(
                     questionId,
                     questionNumber++,
-                    status
+                    question.getQuestionText(),
+                    questionType.name(),
+                    status,
+                    selectedOptions,
+                    correctOptions,
+                    answerText,
+                    correct,
+                    marks,
+                    obtainedMarks,
+                    question.getExplanation()
             ));
         }
+
         return response;
     }
+
 
     @Transactional(readOnly = true)
     public ExamAttemptResumeResponse resumeExam(
@@ -1183,4 +1531,176 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 true
         );
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StudentExamAttemptSummaryResponse> getStudentAttempts(
+            String studentEmail) {
+
+        // Preserve existing API compatibility
+        return getStudentAttempts(studentEmail, 0, 1000)
+                .getContent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<StudentExamAttemptSummaryResponse> getStudentAttempts(
+            String studentEmail,
+            int page,
+            int size) {
+
+        // Validate pagination
+        if (page < 0) {
+            throw new ExamAttemptException(
+                    "Page number cannot be negative");
+        }
+
+        if (size < 1 || size > 100) {
+            throw new ExamAttemptException(
+                    "Page size must be between 1 and 100");
+        }
+
+        // Find logged-in student
+        User student = userRepository.findByEmail(studentEmail)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Student not found"));
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        // Fetch only completed, submitted attempts
+        Page<ExamAttempt> attempts =
+                attemptRepository
+                        .findByStudentIdAndSubmittedAtIsNotNullAndEvaluationStatusOrderBySubmittedAtDesc(
+                                student.getId(),
+                                EvaluationStatus.COMPLETED,
+                                pageable
+                        );
+
+        // Convert entity page into DTO page
+        return attempts.map(attempt -> {
+
+            ExamPaper paper = attempt.getExamPaper();
+
+            BigDecimal totalMarks =
+                    attempt.getTotalMarks() != null
+                            ? attempt.getTotalMarks()
+                            : BigDecimal.ZERO;
+
+            BigDecimal obtainedMarks =
+                    attempt.getObtainedMarks() != null
+                            ? attempt.getObtainedMarks()
+                            : BigDecimal.ZERO;
+
+            BigDecimal passingMarks =
+                    paper.getPassingMarks() != null
+                            ? paper.getPassingMarks()
+                            : BigDecimal.ZERO;
+
+            BigDecimal percentage = BigDecimal.ZERO;
+
+            if (totalMarks.compareTo(BigDecimal.ZERO) > 0) {
+                percentage = obtainedMarks
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(totalMarks, 2, RoundingMode.HALF_UP);
+            }
+
+            return new StudentExamAttemptSummaryResponse(
+                    attempt.getId(),
+                    paper.getId(),
+                    paper.getTitle(),
+                    attempt.getStatus(),
+                    totalMarks,
+                    obtainedMarks,
+                    passingMarks,
+                    percentage,
+                    attempt.getPassed(),
+                    attempt.getEvaluationStatus(),
+                    attempt.getStartedAt(),
+                    attempt.getSubmittedAt()
+            );
+        });
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public StudentPerformanceResponse getStudentPerformance(
+            String studentEmail) {
+
+        // 1. Find logged-in student
+        User student = userRepository.findByEmail(studentEmail)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Student not found"));
+
+        Long studentId = student.getId();
+
+        // 2. Total submitted attempts
+        long totalAttempts =
+                attemptRepository.countByStudentIdAndSubmittedAtIsNotNull(
+                        studentId);
+
+        // 3. Passed attempts
+        long passedAttempts =
+                attemptRepository
+                        .countByStudentIdAndSubmittedAtIsNotNullAndEvaluationStatusAndPassedTrue(
+                                studentId,
+                                EvaluationStatus.COMPLETED);
+
+        // 4. Failed attempts
+        long failedAttempts =
+                attemptRepository
+                        .countByStudentIdAndSubmittedAtIsNotNullAndEvaluationStatusAndPassedFalse(
+                                studentId,
+                                EvaluationStatus.COMPLETED);
+
+        // 5. Attempts pending manual evaluation
+        long pendingEvaluationAttempts =
+                attemptRepository
+                        .countByStudentIdAndSubmittedAtIsNotNullAndEvaluationStatus(
+                                studentId,
+                                EvaluationStatus.MANUAL_REVIEW);
+
+        // 6. Average percentage
+        BigDecimal averagePercentage =
+                attemptRepository.findAveragePercentageByStudentId(
+                        studentId,
+                        EvaluationStatus.COMPLETED);
+
+        if (averagePercentage == null) {
+            averagePercentage = BigDecimal.ZERO;
+        } else {
+            averagePercentage = averagePercentage.setScale(
+                    2, RoundingMode.HALF_UP);
+        }
+
+        // 7. Best percentage
+        BigDecimal bestPercentage =
+                attemptRepository.findBestPercentageByStudentId(
+                        studentId,
+                        EvaluationStatus.COMPLETED);
+
+        if (bestPercentage == null) {
+            bestPercentage = BigDecimal.ZERO;
+        } else {
+            bestPercentage = bestPercentage.setScale(
+                    2, RoundingMode.HALF_UP);
+        }
+
+        // 8. Latest five completed results
+        List<StudentExamAttemptSummaryResponse> recentResults =
+                getStudentAttempts(studentEmail, 0, 5).getContent();
+
+        // 9. Return performance dashboard response
+        return new StudentPerformanceResponse(
+                totalAttempts,
+                passedAttempts,
+                failedAttempts,
+                pendingEvaluationAttempts,
+                averagePercentage,
+                bestPercentage,
+                recentResults
+        );
+    }
+
 }

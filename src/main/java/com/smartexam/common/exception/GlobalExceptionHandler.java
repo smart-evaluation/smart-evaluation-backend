@@ -7,6 +7,7 @@ import com.smartexam.common.response.ApiResponse;
 
 import com.smartexam.examattempt.exception.ExamAttemptException;
 import com.smartexam.exampaper.exception.ExamPaperException;
+import com.smartexam.notification.exception.NotificationNotFoundException;
 import com.smartexam.question.exception.InvalidQuestionException;
 import com.smartexam.question.exception.QuestionNotFoundException;
 import org.slf4j.Logger;
@@ -21,6 +22,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -194,14 +196,28 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.failure(ex.getMessage(), null));
     }
 
-    /*@ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> handleResourceNotFound(
-            ResourceNotFoundException ex) {
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnsupportedMediaType(
+            HttpMediaTypeNotSupportedException ex) {
 
-        log.warn("Resource not found: {}", ex.getMessage());
+        log.warn(
+                "Unsupported Content-Type received: {}. Supported types: {}",
+                ex.getContentType(),
+                ex.getSupportedMediaTypes()
+        );
 
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(ApiResponse.failure(ex.getMessage(), null));
-    }*/
+        return buildResponse(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Unsupported Content-Type: " + ex.getContentType()
+                        + ". Please upload the Excel file using multipart/form-data."
+        );
+    }
+
+    @ExceptionHandler(NotificationNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotificationNotFound(
+            NotificationNotFoundException exception) {
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.failure(exception.getMessage(), null));
+    }
 }

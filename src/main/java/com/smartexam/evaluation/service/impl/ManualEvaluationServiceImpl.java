@@ -12,6 +12,9 @@ import com.smartexam.examattempt.repository.ExamAttemptRepository;
 import com.smartexam.exampaper.entity.ExamPaper;
 import com.smartexam.exampaper.entity.ExamPaperQuestion;
 import com.smartexam.exampaper.repository.ExamPaperQuestionRepository;
+import com.smartexam.notification.dto.NotificationRequest;
+import com.smartexam.notification.enums.NotificationType;
+import com.smartexam.notification.service.NotificationService;
 import com.smartexam.question.entity.Question;
 import com.smartexam.question.enums.QuestionType;
 import com.smartexam.question.repository.QuestionRepository;
@@ -41,6 +44,7 @@ public class ManualEvaluationServiceImpl
     private final ExamPaperQuestionRepository examPaperQuestionRepository;
     private final QuestionRepository questionRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -123,7 +127,40 @@ public class ManualEvaluationServiceImpl
         manualEvaluationRepository.save(evaluation);
 
         // Recalculate the complete exam result.
+        // Capture the evaluation status before recalculation.
+        EvaluationStatus previousStatus = attempt.getEvaluationStatus();
+
+        // Recalculate the complete exam result.
         recalculateFinalResult(attempt);
+
+        // Notify only when the final result becomes available.
+        if (previousStatus == EvaluationStatus.MANUAL_REVIEW
+                && attempt.getEvaluationStatus() == EvaluationStatus.COMPLETED) {
+            NotificationRequest notificationRequest =
+                    getNotificationRequest(attempt);
+            notificationService.createNotificationForUser(
+                    attempt.getStudent().getId(),
+                    notificationRequest
+            );
+        }
+    }
+
+    private static NotificationRequest getNotificationRequest(ExamAttempt attempt) {
+        NotificationRequest notificationRequest = new NotificationRequest();
+        notificationRequest.setTitle("Exam Result Published");
+        notificationRequest.setMessage(
+                "Your result for "
+                        + attempt.getExamPaper().getTitle()
+                        + " is now available."
+        );
+        notificationRequest.setNotificationType(
+                NotificationType.RESULT_PUBLISHED
+        );
+
+        notificationRequest.setReferenceId(attempt.getId());
+
+        notificationRequest.setReferenceType("EXAM_RESULT");
+        return notificationRequest;
     }
 
     private void recalculateFinalResult(ExamAttempt attempt) {

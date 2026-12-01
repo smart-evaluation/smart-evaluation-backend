@@ -1,6 +1,7 @@
 package com.smartexam.examattempt.service;
 
 import com.smartexam.examattempt.dto.*;
+import org.springframework.data.domain.Page;
 
 import java.util.List;
 
@@ -66,5 +67,13 @@ public interface ExamAttemptService {
             Long attemptId,
             String studentEmail
     );
+
+    Page<StudentExamAttemptSummaryResponse> getStudentAttempts(
+            String studentEmail,
+            int page,
+            int size
+    );
+
+    StudentPerformanceResponse getStudentPerformance(String studentEmail);
 
 }

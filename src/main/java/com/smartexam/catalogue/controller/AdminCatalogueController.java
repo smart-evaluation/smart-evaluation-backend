@@ -8,6 +8,10 @@ import com.smartexam.catalogue.service.*;
 
 import jakarta.validation.Valid;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -189,4 +193,112 @@ public class AdminCatalogueController {
                 "Topics fetched successfully",
                 topicService.getTopicsBySubject(subjectId)));
     }
+
+    @GetMapping("/exams")
+    public ResponseEntity<ApiResponse<Page<ExamResponse>>> getAllExams(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+
+        if (page < 0) {
+            throw new IllegalArgumentException(
+                    "Page number cannot be negative");
+        }
+
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 100");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by("displayOrder").ascending()
+                        .and(Sort.by("createdAt").descending())
+        );
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exams fetched successfully",
+                examService.getAdminExams(
+                        search,
+                        categoryId,
+                        active,
+                        pageable
+                )
+        ));
+    }
+
+
+    @PutMapping("/exams/{id}")
+    public ResponseEntity<ApiResponse<ExamResponse>> updateExam(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateExamRequest request) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam updated successfully",
+                examService.updateExam(id, request)
+        ));
+    }
+
+    @PatchMapping("/exams/{id}/activate")
+    public ResponseEntity<ApiResponse<Void>> activateExam(
+            @PathVariable Long id) {
+
+        examService.activateExam(id);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam activated successfully",
+                null
+        ));
+    }
+
+    @PatchMapping("/exams/{id}/deactivate")
+    public ResponseEntity<ApiResponse<Void>> deactivateExam(
+            @PathVariable Long id) {
+
+        examService.deactivateExam(id);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam deactivated successfully",
+                null
+        ));
+    }
+
+    @PutMapping("/categories/{id}")
+    public ResponseEntity<ApiResponse<ExamCategoryResponse>> updateCategory(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateExamCategoryRequest request) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam category updated successfully",
+                categoryService.updateCategory(id, request)
+        ));
+    }
+
+    @PatchMapping("/categories/{id}/activate")
+    public ResponseEntity<ApiResponse<Void>> activateCategory(
+            @PathVariable Long id) {
+
+        categoryService.activateCategory(id);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam category activated successfully",
+                null
+        ));
+    }
+
+    @PatchMapping("/categories/{id}/deactivate")
+    public ResponseEntity<ApiResponse<Void>> deactivateCategory(
+            @PathVariable Long id) {
+
+        categoryService.deactivateCategory(id);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam category deactivated successfully",
+                null
+        ));
+    }
+
 }
