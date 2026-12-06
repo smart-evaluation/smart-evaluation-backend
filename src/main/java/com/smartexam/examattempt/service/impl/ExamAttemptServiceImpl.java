@@ -21,6 +21,7 @@ import com.smartexam.question.enums.QuestionType;
 import com.smartexam.question.repository.QuestionOptionRepository;
 import com.smartexam.question.repository.QuestionRepository;
 import com.smartexam.user.entity.User;
+import com.smartexam.user.repository.StudentAcademicEnrollmentRepository;
 import com.smartexam.user.repository.UserRepository;
 
 import jakarta.persistence.EntityManager;
@@ -52,21 +53,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     private final ExamPaperQuestionRepository examPaperQuestionRepository;
     private final EntityManager entityManager;
     private final NotificationService notificationService;
-
-//    public ExamAttemptServiceImpl(
-//            ExamAttemptRepository attemptRepository,
-//            ExamPaperRepository examPaperRepository,
-//            UserRepository userRepository, QuestionRepository questionRepository, ExamAttemptAnswerRepository answerRepository, QuestionOptionRepository optionRepository, ExamPaperQuestionRepository examPaperQuestionRepository, EntityManager entityManager) {
-//
-//        this.attemptRepository = attemptRepository;
-//        this.examPaperRepository = examPaperRepository;
-//        this.userRepository = userRepository;
-//        this.questionRepository = questionRepository;
-//        this.answerRepository = answerRepository;
-//        this.optionRepository = optionRepository;
-//        this.examPaperQuestionRepository = examPaperQuestionRepository;
-//        this.entityManager = entityManager;
-//    }
+    private final StudentAcademicEnrollmentRepository
+            studentAcademicEnrollmentRepository;
 
     @Override
     @Transactional
@@ -97,8 +85,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        // 4. Verify student enrollment and group status
+        validateStudentExamAccess(student, paper);
 
-        // 4. Verify examination availability
+        // 5. Verify examination availability
         if (paper.getStartTime() != null
                 && now.isBefore(paper.getStartTime())) {
             throw new ExamAttemptException(
@@ -111,7 +101,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     "Examination availability has ended");
         }
 
-        // 5. Verify questions
+        // 6. Verify questions
         if (paper.getQuestions() == null
                 || paper.getQuestions().isEmpty()) {
             throw new ExamAttemptException(
@@ -125,7 +115,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             }
         }
 
-        // 6. Prevent duplicate active attempts
+        // 7. Prevent duplicate active attempts
         var existingAttempt =
                 attemptRepository
                         .findByStudentIdAndExamPaperIdAndStatus(
@@ -146,7 +136,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                             + "It must be submitted before another attempt can start.");
         }
 
-        // 7. Calculate server-controlled expiry
+        // 8. Calculate server-controlled expiry
         LocalDateTime expiresAt =
                 now.plusMinutes(paper.getDurationMinutes());
 
@@ -155,7 +145,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             expiresAt = paper.getEndTime();
         }
 
-        // 8. Create attempt
+        // 9. Create attempt
         ExamAttempt attempt = new ExamAttempt();
 
         attempt.setExamPaper(paper);
@@ -656,144 +646,61 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         return questionType;
     }
 
+
     @Override
     @Transactional
     public SubmitExamResponse submitExam(
             Long attemptId,
             String studentEmail) {
 
+        // 1. Find student
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() ->
                         new ExamAttemptException("Student not found"));
 
+        // 2. Fetch attempt with row-level lock
         ExamAttempt attempt = attemptRepository
                 .findByIdAndStudentIdForUpdate(
                         attemptId,
                         student.getId()
                 )
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Exam attempt not found"));
+                        new ResourceNotFoundException(
+                                "Exam attempt not found"));
 
-        // Idempotency: return the existing result if already submitted.
+        // 3. Idempotency: return existing result if already submitted
         if (attempt.getStatus() == ExamAttemptStatus.SUBMITTED
-                || attempt.getStatus() == ExamAttemptStatus.AUTO_SUBMITTED) {
+                || attempt.getStatus()
+                == ExamAttemptStatus.AUTO_SUBMITTED) {
+
             return toSubmitResponse(attempt);
         }
 
+        // 4. Validate attempt status
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new ExamAttemptException(
                     "This examination cannot be submitted");
         }
 
+        // 5. Determine submission status
         LocalDateTime now = LocalDateTime.now();
 
-        boolean autoSubmitted = !now.isBefore(attempt.getExpiresAt());
+        ExamAttemptStatus submissionStatus =
+                now.isBefore(attempt.getExpiresAt())
+                        ? ExamAttemptStatus.SUBMITTED
+                        : ExamAttemptStatus.AUTO_SUBMITTED;
 
-        var paper = attempt.getExamPaper();
+        // 6. Evaluate and submit using shared evaluation logic
+        ExamAttempt savedAttempt =
+                evaluateAndSubmit(
+                        attempt,
+                        submissionStatus
+                );
 
-        List<ExamAttemptAnswer> answers =
-                answerRepository.findByAttemptId(attemptId);
-
-        Map<Long, ExamAttemptAnswer> answerMap =
-                answers.stream().collect(Collectors.toMap(
-                        answer -> answer.getQuestion().getId(),
-                        answer -> answer
-                ));
-
-        BigDecimal obtainedMarks = BigDecimal.ZERO;
-        boolean manualReviewRequired = false;
-
-        for (ExamPaperQuestion paperQuestion : paper.getQuestions()) {
-
-            Question question = paperQuestion.getQuestion();
-
-            ExamAttemptAnswer answer = answerMap.get(question.getId());
-
-            // Unanswered questions receive zero.
-            if (answer == null) {
-                continue;
-            }
-
-            QuestionType questionType = question.getQuestionType();
-
-            if (questionType == QuestionType.NUMERICAL
-                    || questionType == QuestionType.DESCRIPTIVE) {
-
-                boolean hasTextAnswer =
-                        answer.getAnswerText() != null
-                                && !answer.getAnswerText().isBlank();
-
-                if (hasTextAnswer) {
-                    manualReviewRequired = true;
-                }
-
-                continue;
-            }
-
-            Set<Long> selectedOptionIds =
-                    answer.getSelectedOptions().stream()
-                            .map(selected ->
-                                    selected.getOption().getId())
-                            .collect(Collectors.toSet());
-
-            Set<Long> correctOptionIds =
-                    question.getOptions().stream()
-                            .filter(QuestionOption::getCorrect)
-                            .map(QuestionOption::getId)
-                            .collect(Collectors.toSet());
-
-            boolean correct = !selectedOptionIds.isEmpty()
-                    && selectedOptionIds.equals(correctOptionIds);
-
-            if (correct) {
-                obtainedMarks = obtainedMarks.add(
-                        paperQuestion.getMarks());
-            } else if (paper.getNegativeMarkingEnabled()) {
-                obtainedMarks = obtainedMarks.subtract(
-                        paperQuestion.getNegativeMarks());
-            }
-        }
-
-        // Do not allow a negative final score.
-        obtainedMarks = obtainedMarks.max(BigDecimal.ZERO);
-
-        EvaluationStatus evaluationStatus =
-                manualReviewRequired
-                        ? EvaluationStatus.MANUAL_REVIEW
-                        : EvaluationStatus.COMPLETED;
-
-        attempt.setObtainedMarks(obtainedMarks);
-        attempt.setEvaluationStatus(evaluationStatus);
-
-        // Passing result is finalized only after manual review.
-        if (!manualReviewRequired) {
-            attempt.setPassed(
-                    obtainedMarks.compareTo(paper.getPassingMarks()) >= 0
-            );
-        } else {
-            attempt.setPassed(null);
-        }
-
-        attempt.setSubmittedAt(now);
-
-        attempt.setStatus(
-                autoSubmitted
-                        ? ExamAttemptStatus.AUTO_SUBMITTED
-                        : ExamAttemptStatus.SUBMITTED
-        );
-
-        ExamAttempt savedAttempt = attemptRepository.save(attempt);
-
-        if (savedAttempt.getEvaluationStatus() == EvaluationStatus.COMPLETED) {
-            NotificationRequest notificationRequest = getRequest(savedAttempt);
-            notificationService.createNotificationForUser(
-                    student.getId(),
-                    notificationRequest
-            );
-        }
-
+        // 7. Return submission response
         return toSubmitResponse(savedAttempt);
     }
+
 
     private SubmitExamResponse toSubmitResponse(
             ExamAttempt attempt) {
@@ -885,9 +792,9 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     }
 
 
-    private void evaluateAndSubmit(
+    private ExamAttempt evaluateAndSubmit(
             ExamAttempt attempt,
-            ExamAttemptStatus submissionStatus) {
+            ExamAttemptStatus submissionStatus){
 
         BigDecimal obtainedMarks = BigDecimal.ZERO;
         boolean requiresManualReview = false;
@@ -998,6 +905,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     notificationRequest
             );
         }
+        return savedAttempt;
     }
 
     private static NotificationRequest getRequest(ExamAttempt savedAttempt) {
@@ -1230,6 +1138,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Exam attempt not found"));
 
+        validateStudentExamAccess(
+                student,
+                attempt.getExamPaper()
+        );
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new IllegalStateException(
                     "This exam attempt cannot be resumed. Current status: "
@@ -1702,5 +1614,45 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 recentResults
         );
     }
+
+
+    private void validateStudentExamAccess(
+            User student,
+            ExamPaper paper) {
+
+        if (paper.getAcademicGroup() == null) {
+            throw new ExamAttemptException(
+                    "This examination is not assigned to an academic group");
+        }
+
+        var academicGroup = paper.getAcademicGroup();
+
+        if (!Boolean.TRUE.equals(academicGroup.getActive())) {
+            throw new ExamAttemptException(
+                    "This examination's academic group is inactive");
+        }
+
+        if (academicGroup.getClassSession() == null
+                || !Boolean.TRUE.equals(
+                academicGroup.getClassSession().getActive())) {
+
+            throw new ExamAttemptException(
+                    "This examination's class session is inactive");
+        }
+
+        boolean enrolled =
+                studentAcademicEnrollmentRepository
+                        .existsByStudentIdAndAcademicGroupIdAndEnrollmentStatus(
+                                student.getId(),
+                                academicGroup.getId(),
+                                "ACTIVE"
+                        );
+
+        if (!enrolled) {
+            throw new ExamAttemptException(
+                    "You are not actively enrolled in this examination's academic group");
+        }
+    }
+
 
 }

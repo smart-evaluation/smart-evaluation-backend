@@ -7,9 +7,9 @@ import jakarta.validation.constraints.Size;
 
 public record CreateExamLevelRequest(
 
-        @NotNull(message = "Exam ID is required")
+        @NotNull(message = "Exam Version ID is required")
         @Positive
-        Long examId,
+        Long examVersionId,
 
         @NotBlank(message = "Level name is required")
         @Size(max = 100)

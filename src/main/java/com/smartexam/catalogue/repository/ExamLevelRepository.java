@@ -1,3 +1,4 @@
+
 package com.smartexam.catalogue.repository;
 
 import com.smartexam.catalogue.entity.ExamLevel;
@@ -9,21 +10,27 @@ import java.util.Optional;
 public interface ExamLevelRepository
         extends JpaRepository<ExamLevel, Long> {
 
-    Optional<ExamLevel> findByExamIdAndCode(
-            Long examId,
+    Optional<ExamLevel> findByExamVersion_IdAndCode(
+            Long examVersionId,
             String code
     );
 
-    boolean existsByExamIdAndCode(
-            Long examId,
+    boolean existsByExamVersion_IdAndCode(
+            Long examVersionId,
             String code
     );
 
-    List<ExamLevel> findByExamIdAndActiveTrueOrderByDisplayOrderAsc(
-            Long examId
+    List<ExamLevel> findByExamVersion_IdAndActiveTrueOrderByDisplayOrderAsc(
+            Long examVersionId
     );
 
-    List<ExamLevel> findByExamIdOrderByDisplayOrderAsc(
-            Long examId
+    List<ExamLevel> findByExamVersion_IdOrderByDisplayOrderAsc(
+            Long examVersionId
+    );
+
+    boolean existsByExamVersion_IdAndCodeAndIdNot(
+            Long examVersionId,
+            String code,
+            Long id
     );
 }

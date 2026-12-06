@@ -66,4 +66,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             Long examLevelId,
             Long subjectId
     );
+
+
+    // Includes active and inactive questions for subject-level duplicate checking.
+    List<Question> findBySubjectId(Long subjectId);
 }

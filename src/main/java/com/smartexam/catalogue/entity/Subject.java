@@ -1,3 +1,4 @@
+
 package com.smartexam.catalogue.entity;
 
 import jakarta.persistence.*;
@@ -5,7 +6,9 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(
@@ -31,6 +34,10 @@ public class Subject {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "exam_level_id", nullable = false)
     private ExamLevel examLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stream_id", nullable = false)
+    private Stream stream;
 
     @Column(nullable = false, length = 150)
     private String name;
@@ -58,6 +65,10 @@ public class Subject {
     @OneToMany(mappedBy = "subject", fetch = FetchType.LAZY)
     @Builder.Default
     private List<Topic> topics = new ArrayList<>();
+
+    @ManyToMany(mappedBy = "subjects", fetch = FetchType.LAZY)
+    @Builder.Default
+    private Set<AcademicGroup> academicGroups = new HashSet<>();
 
     @PrePersist
     protected void onCreate() {

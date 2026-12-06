@@ -113,4 +113,68 @@ public class AdminExamPaperController {
                 )
         );
     }
+
+    @PatchMapping("/{examPaperId}/schedule")
+    public ResponseEntity<ApiResponse<ExamPaperResponse>> scheduleExamPaper(
+            @PathVariable Long examPaperId,
+            @Valid @RequestBody ExamPaperScheduleRequest request
+    ) {
+
+        ExamPaperResponse response =
+                examPaperService.scheduleExamPaper(examPaperId, request);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Examination scheduled successfully",
+                        response
+                )
+        );
+    }
+
+
+    @PutMapping("/{examPaperId}")
+    public ResponseEntity<ApiResponse<ExamPaperResponse>> updateExamPaper(
+            @PathVariable Long examPaperId,
+            @Valid @RequestBody CreateExamPaperRequest request) {
+
+        ExamPaperResponse response =
+                examPaperService.updateExamPaper(examPaperId, request);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Exam paper updated successfully",
+                        response
+                )
+        );
+    }
+
+    @DeleteMapping("/{examPaperId}")
+    public ResponseEntity<ApiResponse<Void>> deleteExamPaper(
+            @PathVariable Long examPaperId) {
+
+        examPaperService.deleteExamPaper(examPaperId);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Exam paper deleted successfully",
+                        null
+                )
+        );
+    }
+
+    @PatchMapping("/{examPaperId}/unpublish")
+    public ResponseEntity<ApiResponse<Void>> unpublishExamPaper(
+            @PathVariable Long examPaperId
+    ) {
+
+        examPaperService.unpublishExamPaper(examPaperId);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Exam paper unpublished successfully",
+                        null
+                )
+        );
+    }
+
 }

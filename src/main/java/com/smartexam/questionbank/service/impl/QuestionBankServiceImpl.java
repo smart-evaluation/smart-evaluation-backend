@@ -111,8 +111,10 @@ public class QuestionBankServiceImpl implements QuestionBankService {
                         new IllegalArgumentException("Exam level not found")
                 );
 
-        if (examLevel.getExam() == null
-                || !examLevel.getExam().getId().equals(exam.getId())) {
+        if (examLevel.getExamVersion() == null
+                || examLevel.getExamVersion().getExam() == null
+                || !examLevel.getExamVersion().getExam().getId()
+                .equals(exam.getId())) {
 
             throw new IllegalArgumentException(
                     "Exam level does not belong to selected exam"

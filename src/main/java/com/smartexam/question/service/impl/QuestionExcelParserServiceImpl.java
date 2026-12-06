@@ -52,22 +52,33 @@ public class QuestionExcelParserServiceImpl
     };
 
     @Override
-    public ParseResult preview(Long topicId, MultipartFile file) {
+    public ParseResult preview(
+            Long examLevelId,
+            Long subjectId,
+            Long topicId,
+            MultipartFile file) {
 
-        validateInput(topicId, file);
+        validateInput(examLevelId, subjectId, topicId, file);
 
-        Topic topic = topicRepository.findByIdAndActiveTrue(topicId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Selected topic does not exist or is inactive."
-                        )
-                );
+        Topic topic = null;
+
+        if (topicId != null) {
+            topic = topicRepository.findByIdAndActiveTrue(topicId)
+                    .orElseThrow(() ->
+                            new IllegalArgumentException(
+                                    "Selected topic does not exist or is inactive."
+                            )
+                    );
+        }
 
         // Load existing questions, including inactive questions.
         Set<String> existingQuestionTexts = new HashSet<>();
 
-        for (Question existingQuestion : questionRepository.findByTopicId(topicId)) {
+        List<Question> existingQuestions = topicId != null
+                ? questionRepository.findByTopicId(topicId)
+                : questionRepository.findBySubjectId(subjectId);
 
+        for (Question existingQuestion : existingQuestions) {
             existingQuestionTexts.add(
                     normalizeQuestionText(existingQuestion.getQuestionText())
             );
@@ -207,8 +218,8 @@ public class QuestionExcelParserServiceImpl
 
             QuestionExcelPreviewResponse preview =
                     new QuestionExcelPreviewResponse(
-                            topic.getId(),
-                            topic.getName(),
+                            topic != null ? topic.getId() : null,
+                            topic != null ? topic.getName(): null,
                             file.getOriginalFilename(),
                             totalRows,
                             validRows,
@@ -244,28 +255,22 @@ public class QuestionExcelParserServiceImpl
                 .toLowerCase(Locale.ROOT);
     }
 
-    private void validateInput(Long topicId, MultipartFile file) {
+    private void validateInput(
+            Long examLevelId,
+            Long subjectId,
+            Long topicId,
+            MultipartFile file) {
 
-        if (topicId == null || topicId <= 0) {
-            throw new IllegalArgumentException(
-                    "Please select a valid topic."
-            );
+        if (examLevelId == null || examLevelId <= 0) {
+            throw new IllegalArgumentException("Please select a valid exam level.");
         }
 
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Please upload an Excel file."
-            );
+        if (subjectId == null || subjectId <= 0) {
+            throw new IllegalArgumentException("Please select a valid subject.");
         }
 
-        String fileName = file.getOriginalFilename();
-
-        if (fileName == null
-                || !fileName.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
-
-            throw new IllegalArgumentException(
-                    "Only .xlsx Excel files are supported."
-            );
+        if (topicId != null && topicId <= 0) {
+            throw new IllegalArgumentException("Please select a valid topic.");
         }
     }
 

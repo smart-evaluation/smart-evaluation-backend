@@ -15,6 +15,12 @@ public record ExamPaperResponse(
         Long examLevelId,
         String examLevelName,
 
+        // Academic group and its class session
+        Long academicGroupId,
+        Long classSessionId,
+        String classSessionName,
+        String academicGroupName,
+
         String title,
         String description,
         String instructions,

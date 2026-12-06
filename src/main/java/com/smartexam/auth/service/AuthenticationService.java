@@ -6,11 +6,15 @@ import com.smartexam.auth.dto.LoginRequest;
 import com.smartexam.auth.dto.RefreshTokenRequest;
 import com.smartexam.auth.dto.RegistrationRequest;
 import com.smartexam.auth.security.JwtService;
+import com.smartexam.catalogue.entity.ClassSession;
+import com.smartexam.catalogue.repository.*;
 import com.smartexam.user.entity.Role;
+import com.smartexam.user.entity.StudentAcademicEnrollment;
 import com.smartexam.user.entity.User;
 import com.smartexam.user.repository.RoleRepository;
+import com.smartexam.user.repository.StudentAcademicEnrollmentRepository;
 import com.smartexam.user.repository.UserRepository;
-
+import com.smartexam.catalogue.entity.AcademicGroup;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.security.authentication.AuthenticationManager;
@@ -37,6 +41,12 @@ public class AuthenticationService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final ClassSessionRepository classSessionRepository;
+    private final StreamRepository streamRepository;
+    private final ClassSessionExamLevelRepository classSessionExamLevelRepository;
+    private final ClassSessionStreamGroupRepository
+            classSessionStreamGroupRepository;
+    private final StudentAcademicEnrollmentRepository studentAcademicEnrollmentRepository;
 
     @Transactional
     public AuthResponse register(RegistrationRequest request) {
@@ -47,18 +57,65 @@ public class AuthenticationService {
 
         String mobile = request.mobile().trim();
 
+        // 1. Validate selected Class Session
+        ClassSession classSession = classSessionRepository
+                .findById(request.classSessionId())
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Invalid class session"
+                        )
+                );
+
+        if (!Boolean.TRUE.equals(classSession.getActive())) {
+            throw new IllegalArgumentException(
+                    "Selected class session is inactive"
+            );
+        }
+
+        String streamCode = request.streamCode()
+                .trim()
+                .toUpperCase();
+        // 2. Validate Stream Code
+        boolean streamAvailable =
+                classSessionExamLevelRepository
+                        .existsActiveStreamForClassSession(
+                                request.classSessionId(),
+                                streamCode
+                        );
+
+        if (!streamAvailable) {
+            throw new IllegalArgumentException(
+                    "Selected stream is not available for this class session."
+            );
+        }
+        // 3. Resolve Academic Group from Class Session + Stream
+        AcademicGroup academicGroup =
+                classSessionStreamGroupRepository
+                        .findActiveMapping(
+                                request.classSessionId(),
+                                streamCode
+                        )
+                        .map(mapping -> mapping.getAcademicGroup())
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "No Academic Group is configured for this Class Session and Stream. Please contact the administrator."
+                                )
+                        );
+        // 4. Check duplicate email
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException(
                     "Email is already registered"
             );
         }
 
+        // 5. Check duplicate mobile
         if (userRepository.existsByMobile(mobile)) {
             throw new IllegalArgumentException(
                     "Mobile number is already registered"
             );
         }
 
+        // 6. Find default STUDENT role
         Role studentRole = roleRepository.findByName(STUDENT_ROLE)
                 .orElseThrow(() ->
                         new IllegalStateException(
@@ -66,6 +123,7 @@ public class AuthenticationService {
                         )
                 );
 
+        // 7. Create student user
         User user = User.builder()
                 .fullName(request.fullName().trim())
                 .email(email)
@@ -80,8 +138,23 @@ public class AuthenticationService {
 
         User savedUser = userRepository.save(user);
 
+        // 8. Create enrollment using Class Session + Stream
+        StudentAcademicEnrollment enrollment =
+                StudentAcademicEnrollment.builder()
+                        .student(savedUser)
+                        .academicGroup(academicGroup)
+                        .classSession(classSession)
+                        .streamCode(streamCode)
+                        .enrollmentStatus("ACTIVE")
+                        .enrolledAt(LocalDateTime.now())
+                        .build();
+
+        studentAcademicEnrollmentRepository.save(enrollment);
+        // 9. Return authentication response
         return createAuthResponse(savedUser);
     }
+
+
 
     public AuthResponse login(LoginRequest request) {
 

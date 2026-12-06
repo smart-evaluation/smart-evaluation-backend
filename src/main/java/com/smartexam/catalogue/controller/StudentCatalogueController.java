@@ -66,14 +66,14 @@ public class StudentCatalogueController {
 
     // 3. Get active levels by exam
 
-    @GetMapping("/exams/{examId}/levels")
+    @GetMapping("/exam-versions/{examVersionId}/levels")
     public ResponseEntity<ApiResponse<List<ExamLevelResponse>>>
-    getLevels(@PathVariable Long examId) {
+    getLevelsByExamVersion(@PathVariable Long examVersionId) {
 
         return ResponseEntity.ok(
                 ApiResponse.success(
                         "Exam levels fetched successfully",
-                        levelService.getLevelsByExam(examId)
+                        levelService.getLevelsByExamVersion(examVersionId)
                 )
         );
     }

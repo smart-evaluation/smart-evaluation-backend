@@ -29,19 +29,21 @@ public class AdminCatalogueController {
     private final ExamLevelService levelService;
     private final SubjectService subjectService;
     private final TopicService topicService;
+    private final ExamVersionService examVersionService;
 
     public AdminCatalogueController(
             ExamCategoryService categoryService,
             ExamService examService,
             ExamLevelService levelService,
             SubjectService subjectService,
-            TopicService topicService) {
+            TopicService topicService, ExamVersionService examVersionService) {
 
         this.categoryService = categoryService;
         this.examService = examService;
         this.levelService = levelService;
         this.subjectService = subjectService;
         this.topicService = topicService;
+        this.examVersionService = examVersionService;
     }
 
     // ==========================================
@@ -137,13 +139,13 @@ public class AdminCatalogueController {
                         levelService.createExamLevel(request)));
     }
 
-    @GetMapping("/exams/{examId}/levels")
+    @GetMapping("/exam-versions/{examVersionId}/levels")
     public ResponseEntity<ApiResponse<List<ExamLevelResponse>>>
-    getLevelsByExam(@PathVariable Long examId) {
-
+    getLevelsByExamVersion(
+            @PathVariable Long examVersionId) {
         return ResponseEntity.ok(ApiResponse.success(
                 "Exam levels fetched successfully",
-                levelService.getLevelsByExam(examId)));
+                levelService.getLevelsByExamVersion(examVersionId)));
     }
 
     // ==========================================
@@ -299,6 +301,115 @@ public class AdminCatalogueController {
                 "Exam category deactivated successfully",
                 null
         ));
+    }
+
+    @PutMapping("/levels/{id}")
+    public ResponseEntity<ApiResponse<ExamLevelResponse>>
+    updateExamLevel(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateExamLevelRequest request) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam level updated successfully",
+                levelService.updateExamLevel(id, request)));
+    }
+
+
+    @PutMapping("/subjects/{id}")
+    public ResponseEntity<ApiResponse<SubjectResponse>> updateSubject(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateSubjectRequest request) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Subject updated successfully",
+                subjectService.updateSubject(id, request)
+        ));
+    }
+
+    @DeleteMapping("/subjects/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteSubject(
+            @PathVariable Long id) {
+
+        subjectService.deleteSubject(id);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Subject deactivated successfully",
+                null
+        ));
+    }
+
+/* =========================
+   EXAM VERSION APIs
+   ========================= */
+
+    @PostMapping("/exam-versions")
+    public ResponseEntity<ApiResponse<ExamVersionResponse>> createExamVersion(
+            @Valid @RequestBody ExamVersionRequest request) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam version created successfully",
+                examVersionService.createExamVersion(request)
+        ));
+    }
+
+    @GetMapping("/exam-versions")
+    public ResponseEntity<ApiResponse<List<ExamVersionResponse>>> getAllExamVersions() {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam versions retrieved successfully",
+                examVersionService.getAllExamVersions()
+        ));
+    }
+
+    @GetMapping("/exams/{examId}/versions")
+    public ResponseEntity<ApiResponse<List<ExamVersionResponse>>> getExamVersionsByExam(
+            @PathVariable Long examId) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam versions retrieved successfully",
+                examVersionService.getExamVersionsByExam(examId)
+        ));
+    }
+
+    @GetMapping("/exam-versions/{id}")
+    public ResponseEntity<ApiResponse<ExamVersionResponse>> getExamVersionById(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam version retrieved successfully",
+                examVersionService.getExamVersionById(id)
+        ));
+    }
+
+    @PutMapping("/exam-versions/{id}")
+    public ResponseEntity<ApiResponse<ExamVersionResponse>> updateExamVersion(
+            @PathVariable Long id,
+            @Valid @RequestBody ExamVersionRequest request) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam version updated successfully",
+                examVersionService.updateExamVersion(id, request)
+        ));
+    }
+
+    @DeleteMapping("/exam-versions/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteExamVersion(
+            @PathVariable Long id) {
+
+        examVersionService.deleteExamVersion(id);
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Exam version deactivated successfully",
+                null
+        ));
+    }
+    @GetMapping("/streams/{streamId}/subjects")
+    public ResponseEntity<ApiResponse<List<SubjectResponse>>>
+    getSubjectsByStream(@PathVariable Long streamId) {
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Subjects fetched successfully",
+                subjectService.getSubjectsByStream(streamId)));
     }
 
 }

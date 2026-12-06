@@ -34,46 +34,70 @@ public class QuestionExcelBulkUploadServiceImpl
     @Override
     @Transactional
     public QuestionExcelImportResponse importQuestions(
+            Long examLevelId,
+            Long subjectId,
             Long topicId,
             MultipartFile file,
             String adminEmail) {
 
-        // 1. Validate selected topic
-        if (topicId == null || topicId <= 0) {
+        // 1. Validate required catalogue selections
+        if (examLevelId == null || examLevelId <= 0) {
             throw new IllegalArgumentException(
-                    "Please select a valid topic."
+                    "Please select a valid exam level."
             );
         }
 
-        Topic topic = topicRepository.findByIdAndActiveTrue(topicId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Selected topic does not exist or is inactive."
-                        )
+        if (subjectId == null || subjectId <= 0) {
+            throw new IllegalArgumentException(
+                    "Please select a valid subject."
+            );
+        }
+
+        // 2. Topic is optional
+        Topic topic = null;
+
+        if (topicId != null) {
+
+            if (topicId <= 0) {
+                throw new IllegalArgumentException(
+                        "Please select a valid topic."
                 );
+            }
 
-        // 2. Validate topic relationships
-        if (topic.getSubject() == null) {
-            throw new IllegalStateException(
-                    "Selected topic is not associated with a subject."
-            );
+            topic = topicRepository.findByIdAndActiveTrue(topicId)
+                    .orElseThrow(() ->
+                            new IllegalArgumentException(
+                                    "Selected topic does not exist or is inactive."
+                            )
+                    );
+
+            if (topic.getSubject() == null ||
+                    topic.getSubject().getId() == null ||
+                    !topic.getSubject().getId().equals(subjectId)) {
+
+                throw new IllegalArgumentException(
+                        "Selected topic does not belong to the selected subject."
+                );
+            }
+
+            if (topic.getSubject().getExamLevel() == null ||
+                    topic.getSubject().getExamLevel().getId() == null ||
+                    !topic.getSubject().getExamLevel().getId().equals(examLevelId)) {
+
+                throw new IllegalArgumentException(
+                        "Selected topic does not belong to the selected exam level."
+                );
+            }
         }
-
-        if (topic.getSubject().getExamLevel() == null) {
-            throw new IllegalStateException(
-                    "Selected topic's subject is not associated with an exam level."
-            );
-        }
-
-        Long subjectId = topic.getSubject().getId();
-
-        Long examLevelId = topic.getSubject()
-                .getExamLevel()
-                .getId();
 
         // 3. Parse and validate Excel file
         QuestionExcelParserService.ParseResult parseResult =
-                questionExcelParserService.preview(topicId, file);
+                questionExcelParserService.preview(
+                        examLevelId,
+                        subjectId,
+                        topicId,
+                        file
+                );
 
         var preview = parseResult.preview();
 
@@ -111,7 +135,7 @@ public class QuestionExcelBulkUploadServiceImpl
                     new CreateQuestionRequest(
                             examLevelId,
                             subjectId,
-                            topic.getId(),
+                            topic != null ? topic.getId() : null,
                             parsedRequest.questionText(),
                             parsedRequest.questionType(),
                             parsedRequest.difficulty(),
@@ -130,9 +154,9 @@ public class QuestionExcelBulkUploadServiceImpl
             importedRows++;
 
             log.debug(
-                    "Imported Excel question from row {} for topic {}",
+                    "log Imported Excel question from row {} for topic {}",
                     parsedRow.rowNumber(),
-                    topic.getId()
+                    topicId
             );
         }
 
@@ -141,17 +165,18 @@ public class QuestionExcelBulkUploadServiceImpl
         int failedRows = preview.invalidRows();
 
         log.info(
-                "Excel import completed. Topic: {}, Total: {}, Imported: {}, Duplicates skipped: {}, Invalid: {}",
-                topic.getId(),
+                "Excel import completed. Exam Level: {}, Subject: {}, Topic: {}, Total: {}, Imported: {}, Duplicates skipped: {}, Invalid: {}",
+                examLevelId,
+                subjectId,
+                topicId,
                 preview.totalRows(),
                 importedRows,
                 skippedDuplicateRows,
                 failedRows
         );
-
         return new QuestionExcelImportResponse(
-                topic.getId(),
-                topic.getName(),
+                topicId,
+                topic != null ? topic.getName() : null,
                 preview.totalRows(),
                 importedRows,
                 skippedDuplicateRows,

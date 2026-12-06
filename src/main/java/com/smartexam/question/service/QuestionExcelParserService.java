@@ -20,5 +20,10 @@ public interface QuestionExcelParserService {
             List<ParsedRow> validQuestions
     ) {}
 
-    ParseResult preview(Long topicId, MultipartFile file);
+    ParseResult preview(
+            Long examLevelId,
+            Long subjectId,
+            Long topicId,
+            MultipartFile file
+    );
 }

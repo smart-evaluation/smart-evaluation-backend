@@ -4,7 +4,7 @@ import com.smartexam.catalogue.entity.Exam;
 import com.smartexam.catalogue.entity.ExamLevel;
 import com.smartexam.exampaper.enums.ExamPaperStatus;
 import com.smartexam.user.entity.User;
-
+import com.smartexam.catalogue.entity.AcademicGroup;
 import jakarta.persistence.*;
 
 import lombok.*;
@@ -68,6 +68,12 @@ public class ExamPaper {
     @Column(name = "end_time")
     private LocalDateTime endTime;
 
+    @Column(name = "paper_year")
+    private Integer paperYear;
+
+    @Column(name = "paper_month")
+    private Integer paperMonth;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default
@@ -91,6 +97,9 @@ public class ExamPaper {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "academic_group_id", nullable = false)
+    private AcademicGroup academicGroup;
 
     @PrePersist
     protected void onCreate() {

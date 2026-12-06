@@ -2,6 +2,7 @@ package com.smartexam.exampaper.service;
 
 import com.smartexam.exampaper.dto.request.CreateExamPaperRequest;
 import com.smartexam.exampaper.dto.request.AssignQuestionsRequest;
+import com.smartexam.exampaper.dto.request.ExamPaperScheduleRequest;
 import com.smartexam.exampaper.dto.response.ExamPaperResponse;
 import com.smartexam.exampaper.dto.response.StudentExamPaperResponse;
 
@@ -26,6 +27,20 @@ public interface ExamPaperService {
     void publishExamPaper(Long examPaperId);
 
     void closeExamPaper(Long examPaperId);
-    List<StudentExamPaperResponse> getPublishedExamPapers();
+    List<StudentExamPaperResponse> getPublishedExamPapers(
+            String studentEmail
+    );
 
+    ExamPaperResponse scheduleExamPaper(
+            Long examPaperId,
+            ExamPaperScheduleRequest request
+    );
+    ExamPaperResponse updateExamPaper(
+            Long examPaperId,
+            CreateExamPaperRequest request
+    );
+
+    void deleteExamPaper(Long examPaperId);
+
+    void unpublishExamPaper(Long examPaperId);
 }

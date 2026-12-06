@@ -1,3 +1,4 @@
+
 package com.smartexam.catalogue.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
@@ -10,6 +11,10 @@ public record CreateSubjectRequest(
         @NotNull(message = "Exam level ID is required")
         @Positive
         Long examLevelId,
+
+        @NotNull(message = "Stream ID is required")
+        @Positive
+        Long streamId,
 
         @NotBlank(message = "Subject name is required")
         @Size(max = 150)

@@ -33,13 +33,15 @@ public class TopicServiceImpl implements TopicService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Subject not found: " + request.subjectId()));
 
+
         var level = subject.getExamLevel();
+        var exam = level.getExamVersion().getExam();
 
         if (!Boolean.TRUE.equals(subject.getActive())
                 || !Boolean.TRUE.equals(level.getActive())
-                || !Boolean.TRUE.equals(level.getExam().getActive())
-                || !Boolean.TRUE.equals(level.getExam()
-                .getCategory().getActive())) {
+                || !Boolean.TRUE.equals(level.getExamVersion().getActive())
+                || !Boolean.TRUE.equals(exam.getActive())
+                || !Boolean.TRUE.equals(exam.getCategory().getActive())) {
             throw new IllegalArgumentException(
                     "Cannot add topic under an inactive catalogue");
         }

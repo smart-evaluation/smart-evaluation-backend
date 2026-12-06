@@ -26,4 +26,18 @@ public interface SubjectRepository
     List<Subject> findByExamLevelIdOrderByDisplayOrderAsc(
             Long examLevelId
     );
+
+    List<Subject> findByStreamIdAndActiveTrueOrderByDisplayOrderAsc(
+            Long streamId
+    );
+
+    Optional<Subject> findByStreamIdAndCode(
+            Long streamId,
+            String code
+    );
+
+    boolean existsByStreamIdAndCode(
+            Long streamId,
+            String code
+    );
 }

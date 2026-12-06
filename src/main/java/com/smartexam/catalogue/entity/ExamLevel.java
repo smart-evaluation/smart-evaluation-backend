@@ -13,7 +13,7 @@ import java.util.List;
         uniqueConstraints = {
                 @UniqueConstraint(
                         name = "uk_exam_level_code",
-                        columnNames = {"exam_id", "code"}
+                        columnNames = {"exam_version_id", "code"}
                 )
         }
 )
@@ -29,8 +29,8 @@ public class ExamLevel {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "exam_id", nullable = false)
-    private Exam exam;
+    @JoinColumn(name = "exam_version_id", nullable = false)
+    private ExamVersion examVersion;
 
     @Column(nullable = false, length = 100)
     private String name;
@@ -58,6 +58,13 @@ public class ExamLevel {
     @OneToMany(mappedBy = "examLevel", fetch = FetchType.LAZY)
     @Builder.Default
     private List<Subject> subjects = new ArrayList<>();
+
+    @OneToMany(
+            mappedBy = "examLevel",
+            fetch = FetchType.LAZY
+    )
+    @Builder.Default
+    private List<Stream> streams = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {

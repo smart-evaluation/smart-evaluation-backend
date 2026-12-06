@@ -163,48 +163,49 @@ public class AdminQuestionController {
         );
     }
 
-
     @PostMapping(
             value = "/excel/preview",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
     public ResponseEntity<ApiResponse<QuestionExcelPreviewResponse>> previewExcel(
-            @RequestParam("topicId") Long topicId,
+            @RequestParam("examLevelId") Long examLevelId,
+            @RequestParam("subjectId") Long subjectId,
+            @RequestParam(value = "topicId", required = false) Long topicId,
             @RequestParam("file") MultipartFile file) {
 
-        QuestionExcelPreviewResponse response =
-                questionExcelParserService.preview(topicId, file).preview();
+        QuestionExcelPreviewResponse response = questionExcelParserService
+                .preview(examLevelId, subjectId,topicId, file )
+                .preview();
 
         return ResponseEntity.ok(
-                ApiResponse.success(
-                        "Excel file validated successfully",
-                        response
-                )
+                ApiResponse.success("Excel file validated successfully", response)
         );
     }
+
 
     @PostMapping(
-            value = "/excel/import",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-    )
+                    value = "/excel/import",
+                    consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+            )
     public ResponseEntity<ApiResponse<QuestionExcelImportResponse>> importExcel(
-            @RequestParam("topicId") Long topicId,
-            @RequestParam("file") MultipartFile file,
-            Authentication authentication) {
-        System.out.println("Excel import endpoint called");
-        QuestionExcelImportResponse response =
-                questionExcelBulkUploadService.importQuestions(
-                        topicId,
-                        file,
-                        authentication.getName()
-                );
 
-        return ResponseEntity.ok(
-                ApiResponse.success(
-                        "Excel question import completed",
-                        response
-                )
-        );
-    }
+                    @RequestParam("examLevelId") Long examLevelId,
+                    @RequestParam("subjectId") Long subjectId,
+                    @RequestParam(value = "topicId", required = false) Long topicId,
+                    @RequestParam("file") MultipartFile file,
+                    Authentication authentication) {
+                QuestionExcelImportResponse response =
+                        questionExcelBulkUploadService.importQuestions(
+                                examLevelId,
+                                subjectId,
+                                topicId,
+                                file,
+                                authentication.getName()
+                        );
+
+                return ResponseEntity.ok(
+                        ApiResponse.success("Excel imported successfully", response)
+                );
+            }
 
 }

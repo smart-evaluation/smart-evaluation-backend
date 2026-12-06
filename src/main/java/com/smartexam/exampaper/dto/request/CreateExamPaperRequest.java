@@ -15,6 +15,10 @@ public record CreateExamPaperRequest(
         @Positive
         Long examLevelId,
 
+        @NotNull
+        @Positive
+        Long academicGroupId,
+
         @NotBlank
         @Size(max = 200)
         String title,
@@ -35,9 +39,13 @@ public record CreateExamPaperRequest(
         @NotNull
         Boolean negativeMarkingEnabled,
 
-        LocalDateTime startTime,
+        @Min(2000)
+        @Max(2100)
+        Integer paperYear,
 
-        LocalDateTime endTime
+        @Min(1)
+        @Max(12)
+        Integer paperMonth
 
 ) {
 }

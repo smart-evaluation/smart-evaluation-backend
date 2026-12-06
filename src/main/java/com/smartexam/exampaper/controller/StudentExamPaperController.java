@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,14 +22,8 @@ public class StudentExamPaperController {
     private final ExamPaperService examPaperService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<StudentExamPaperResponse>>>
-    getPublishedExams() {
+    public ResponseEntity<ApiResponse<List<StudentExamPaperResponse>>> getPublishedExams(Authentication authentication) {
 
-        return ResponseEntity.ok(
-                ApiResponse.success(
-                        "Published examinations retrieved successfully",
-                        examPaperService.getPublishedExamPapers()
-                )
-        );
+        return ResponseEntity.ok(ApiResponse.success("Published examinations retrieved successfully", examPaperService.getPublishedExamPapers(authentication.getName())));
     }
 }

@@ -49,7 +49,7 @@ public class Exam {
 
     @OneToMany(mappedBy = "exam", fetch = FetchType.LAZY)
     @Builder.Default
-    private List<ExamLevel> levels = new ArrayList<>();
+    private List<ExamVersion> versions = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {
