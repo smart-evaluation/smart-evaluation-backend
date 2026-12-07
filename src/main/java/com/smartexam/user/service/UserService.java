@@ -39,4 +39,9 @@ public interface UserService {
     void deactivateStudent(Long studentId);
 
     StudentActivityResponse getStudentActivity(Long studentId);
+
+    StudentDetailsResponse updateStudent(
+            Long studentId,
+            UpdateUserProfileRequest request
+    );
 }

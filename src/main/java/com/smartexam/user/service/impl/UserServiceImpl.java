@@ -2,6 +2,8 @@ package com.smartexam.user.service.impl;
 
 import com.smartexam.admin.dto.StudentActivityResponse;
 import com.smartexam.auth.service.RefreshTokenService;
+import com.smartexam.catalogue.exception.ResourceNotFoundException;
+import com.smartexam.common.exception.BusinessException;
 import com.smartexam.examattempt.entity.EvaluationStatus;
 import com.smartexam.examattempt.repository.ExamAttemptRepository;
 import com.smartexam.user.dto.*;
@@ -235,6 +237,58 @@ public class UserServiceImpl implements UserService {
                 user.getCreatedAt()
         );
     }
+
+    @Override
+    @Transactional
+    public StudentDetailsResponse updateStudent(
+            Long studentId,
+            UpdateUserProfileRequest request
+    ) {
+        User student = userRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Student not found with ID: " + studentId
+                ));
+
+        validateStudent(student);
+
+        String fullName = request.fullName().trim();
+
+        String mobile = request.mobile();
+
+        if (mobile != null) {
+            mobile = mobile.trim();
+
+            if (mobile.isBlank()) {
+                mobile = null;
+            }
+        }
+
+        if (mobile != null
+                && userRepository.existsByMobileAndIdNot(mobile, studentId)) {
+            throw new BusinessException(
+                    "Mobile number is already registered"
+            );
+        }
+
+        student.setFullName(fullName);
+        student.setMobile(mobile);
+
+        User updatedStudent = userRepository.save(student);
+
+        return new StudentDetailsResponse(
+                updatedStudent.getId(),
+                updatedStudent.getFullName(),
+                updatedStudent.getEmail(),
+                updatedStudent.getMobile(),
+                updatedStudent.getRoles()
+                        .stream()
+                        .map(role -> role.getName().trim())
+                        .collect(Collectors.toSet()),
+                updatedStudent.getEnabled(),
+                updatedStudent.getCreatedAt()
+        );
+    }
+
 
     @Override
     @Transactional

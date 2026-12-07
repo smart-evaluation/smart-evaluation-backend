@@ -8,6 +8,7 @@ import com.smartexam.auth.dto.RegistrationRequest;
 import com.smartexam.auth.security.JwtService;
 import com.smartexam.catalogue.entity.ClassSession;
 import com.smartexam.catalogue.repository.*;
+import com.smartexam.user.dto.StudentDetailsResponse;
 import com.smartexam.user.entity.Role;
 import com.smartexam.user.entity.StudentAcademicEnrollment;
 import com.smartexam.user.entity.User;
@@ -48,8 +49,140 @@ public class AuthenticationService {
             classSessionStreamGroupRepository;
     private final StudentAcademicEnrollmentRepository studentAcademicEnrollmentRepository;
 
+//    @Transactional
+//    public AuthResponse register(RegistrationRequest request) {
+//
+//        String email = request.email()
+//                .trim()
+//                .toLowerCase(Locale.ROOT);
+//
+//        String mobile = request.mobile().trim();
+//
+//        // 1. Validate selected Class Session
+//        ClassSession classSession = classSessionRepository
+//                .findById(request.classSessionId())
+//                .orElseThrow(() ->
+//                        new IllegalArgumentException(
+//                                "Invalid class session"
+//                        )
+//                );
+//
+//        if (!Boolean.TRUE.equals(classSession.getActive())) {
+//            throw new IllegalArgumentException(
+//                    "Selected class session is inactive"
+//            );
+//        }
+//
+//        String streamCode = request.streamCode()
+//                .trim()
+//                .toUpperCase();
+//        // 2. Validate Stream Code
+//        boolean streamAvailable =
+//                classSessionExamLevelRepository
+//                        .existsActiveStreamForClassSession(
+//                                request.classSessionId(),
+//                                streamCode
+//                        );
+//
+//        if (!streamAvailable) {
+//            throw new IllegalArgumentException(
+//                    "Selected stream is not available for this class session."
+//            );
+//        }
+//        // 3. Resolve Academic Group from Class Session + Stream
+//        AcademicGroup academicGroup =
+//                classSessionStreamGroupRepository
+//                        .findActiveMapping(
+//                                request.classSessionId(),
+//                                streamCode
+//                        )
+//                        .map(mapping -> mapping.getAcademicGroup())
+//                        .orElseThrow(() ->
+//                                new IllegalArgumentException(
+//                                        "No Academic Group is configured for this Class Session and Stream. Please contact the administrator."
+//                                )
+//                        );
+//        // 4. Check duplicate email
+//        if (userRepository.existsByEmail(email)) {
+//            throw new IllegalArgumentException(
+//                    "Email is already registered"
+//            );
+//        }
+//
+//        // 5. Check duplicate mobile
+//        if (userRepository.existsByMobile(mobile)) {
+//            throw new IllegalArgumentException(
+//                    "Mobile number is already registered"
+//            );
+//        }
+//
+//        // 6. Find default STUDENT role
+//        Role studentRole = roleRepository.findByName(STUDENT_ROLE)
+//                .orElseThrow(() ->
+//                        new IllegalStateException(
+//                                "Default STUDENT role not found"
+//                        )
+//                );
+//
+//        // 7. Create student user
+//        User user = User.builder()
+//                .fullName(request.fullName().trim())
+//                .email(email)
+//                .mobile(mobile)
+//                .passwordHash(
+//                        passwordEncoder.encode(request.password())
+//                )
+//                .enabled(true)
+//                .accountNonLocked(true)
+//                .roles(java.util.Set.of(studentRole))
+//                .build();
+//
+//        User savedUser = userRepository.save(user);
+//
+//        // 8. Create enrollment using Class Session + Stream
+//        StudentAcademicEnrollment enrollment =
+//                StudentAcademicEnrollment.builder()
+//                        .student(savedUser)
+//                        .academicGroup(academicGroup)
+//                        .classSession(classSession)
+//                        .streamCode(streamCode)
+//                        .enrollmentStatus("ACTIVE")
+//                        .enrolledAt(LocalDateTime.now())
+//                        .build();
+//
+//        studentAcademicEnrollmentRepository.save(enrollment);
+//        // 9. Return authentication response
+//        return createAuthResponse(savedUser);
+//    }
+
+
     @Transactional
     public AuthResponse register(RegistrationRequest request) {
+        User savedUser = createStudent(request);
+        return createAuthResponse(savedUser);
+    }
+
+    @Transactional
+    public StudentDetailsResponse createStudentForAdmin(
+            RegistrationRequest request) {
+
+        User student = createStudent(request);
+
+        return new StudentDetailsResponse(
+                student.getId(),
+                student.getFullName(),
+                student.getEmail(),
+                student.getMobile(),
+                student.getRoles()
+                        .stream()
+                        .map(Role::getName)
+                        .collect(java.util.stream.Collectors.toSet()),
+                student.getEnabled(),
+                student.getCreatedAt()
+        );
+    }
+
+    private User createStudent(RegistrationRequest request) {
 
         String email = request.email()
                 .trim()
@@ -57,7 +190,6 @@ public class AuthenticationService {
 
         String mobile = request.mobile().trim();
 
-        // 1. Validate selected Class Session
         ClassSession classSession = classSessionRepository
                 .findById(request.classSessionId())
                 .orElseThrow(() ->
@@ -74,8 +206,8 @@ public class AuthenticationService {
 
         String streamCode = request.streamCode()
                 .trim()
-                .toUpperCase();
-        // 2. Validate Stream Code
+                .toUpperCase(Locale.ROOT);
+
         boolean streamAvailable =
                 classSessionExamLevelRepository
                         .existsActiveStreamForClassSession(
@@ -88,7 +220,7 @@ public class AuthenticationService {
                     "Selected stream is not available for this class session."
             );
         }
-        // 3. Resolve Academic Group from Class Session + Stream
+
         AcademicGroup academicGroup =
                 classSessionStreamGroupRepository
                         .findActiveMapping(
@@ -101,21 +233,19 @@ public class AuthenticationService {
                                         "No Academic Group is configured for this Class Session and Stream. Please contact the administrator."
                                 )
                         );
-        // 4. Check duplicate email
+
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException(
                     "Email is already registered"
             );
         }
 
-        // 5. Check duplicate mobile
         if (userRepository.existsByMobile(mobile)) {
             throw new IllegalArgumentException(
                     "Mobile number is already registered"
             );
         }
 
-        // 6. Find default STUDENT role
         Role studentRole = roleRepository.findByName(STUDENT_ROLE)
                 .orElseThrow(() ->
                         new IllegalStateException(
@@ -123,7 +253,6 @@ public class AuthenticationService {
                         )
                 );
 
-        // 7. Create student user
         User user = User.builder()
                 .fullName(request.fullName().trim())
                 .email(email)
@@ -138,7 +267,6 @@ public class AuthenticationService {
 
         User savedUser = userRepository.save(user);
 
-        // 8. Create enrollment using Class Session + Stream
         StudentAcademicEnrollment enrollment =
                 StudentAcademicEnrollment.builder()
                         .student(savedUser)
@@ -150,10 +278,9 @@ public class AuthenticationService {
                         .build();
 
         studentAcademicEnrollmentRepository.save(enrollment);
-        // 9. Return authentication response
-        return createAuthResponse(savedUser);
-    }
 
+        return savedUser;
+    }
 
 
     public AuthResponse login(LoginRequest request) {

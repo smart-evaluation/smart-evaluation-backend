@@ -2,13 +2,18 @@
 package com.smartexam.admin.controller;
 
 import com.smartexam.admin.dto.StudentActivityResponse;
+import com.smartexam.auth.dto.RegistrationRequest;
+import com.smartexam.auth.service.AuthenticationService;
 import com.smartexam.user.dto.StudentDetailsResponse;
 import com.smartexam.user.dto.StudentListResponse;
+import com.smartexam.user.dto.UpdateUserProfileRequest;
 import com.smartexam.user.service.UserService;
 
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -20,8 +25,11 @@ public class AdminStudentController {
 
     private final UserService userService;
 
-    public AdminStudentController(UserService userService) {
+    private final AuthenticationService authenticationService;
+
+    public AdminStudentController(UserService userService, AuthenticationService authenticationService) {
         this.userService = userService;
+        this.authenticationService = authenticationService;
     }
     @GetMapping
     public Page<StudentListResponse> getAllStudents(
@@ -74,5 +82,25 @@ public class AdminStudentController {
             @PathVariable Long studentId) {
 
         return userService.getStudentActivity(studentId);
+    }
+
+    @PutMapping("/{studentId}")
+    public StudentDetailsResponse updateStudent(
+            @PathVariable Long studentId,
+            @Valid @RequestBody UpdateUserProfileRequest request) {
+
+        return userService.updateStudent(studentId, request);
+    }
+
+    @PostMapping
+    public ResponseEntity<StudentDetailsResponse> createStudent(
+            @Valid @RequestBody RegistrationRequest request) {
+
+        StudentDetailsResponse response =
+                authenticationService.createStudentForAdmin(request);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(response);
     }
 }
